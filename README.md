@@ -37,5 +37,5 @@ npm run build
 
 ## Author
 
-**Aditya Kumar**
-[LinkedIn](https://www.linkedin.com/in/aditya-kumar-b7920b328)
+**Aditya Kumar**  
+LinkedIn: [linkedin.com/in/aditya-kumar-b7920b328](https://www.linkedin.com/in/aditya-kumar-b7920b328)
