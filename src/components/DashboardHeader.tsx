@@ -5,9 +5,10 @@ interface DashboardHeaderProps {
   onMenuClick: () => void
   onHeaderBackgroundClick?: () => void
   hideBorder?: boolean
+  onSearchClick?: () => void
 }
 
-function DashboardHeader({ name, branch, semester, onMenuClick, onHeaderBackgroundClick, hideBorder }: DashboardHeaderProps) {
+function DashboardHeader({ name, branch, semester, onMenuClick, onHeaderBackgroundClick, onSearchClick, hideBorder }: DashboardHeaderProps) {
   return (
     <header
       onClick={onHeaderBackgroundClick}
@@ -33,7 +34,18 @@ function DashboardHeader({ name, branch, semester, onMenuClick, onHeaderBackgrou
         <p className="text-text-secondary text-xs">{semester}</p>
       </div>
 
-      <div className="w-8" /> {/* spacer to balance the hamburger icon width */}
+            <button
+        onClick={(e) => {
+          e.stopPropagation()
+          onSearchClick?.()
+        }}
+        className="p-2 -mr-2 text-text-primary"
+      >
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <circle cx="11" cy="11" r="7" />
+          <line x1="21" y1="21" x2="16.5" y2="16.5" />
+        </svg>
+      </button>
     </header>
   )
 }

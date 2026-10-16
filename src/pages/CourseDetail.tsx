@@ -14,6 +14,14 @@ const statusOptions: AttendanceStatus[] = [
     'Class Cancelled',
     'No Attendance',
 ]
+const filterOptions: (AttendanceStatus | 'All')[] = [
+    'All',
+    'Present',
+    'Absent',
+    'Proxy',
+    'Class Cancelled',
+    'No Attendance',
+]
 
 const statusColors: Record<AttendanceStatus, string> = {
     Present: 'text-emerald-400 bg-emerald-500/20 border-emerald-500/40',
@@ -41,7 +49,12 @@ function CourseDetail() {
     const [showDeleteCourse, setShowDeleteCourse] = useState(false)
     const dateInputRef = useRef<HTMLInputElement>(null)
 
+    const [filter, setFilter] = useState<AttendanceStatus | 'All'>('All')
+    const [showFilter, setShowFilter] = useState(false)
+
     const stats = records ? calculateStats(records) : null
+
+    const filteredRecords = records?.filter((r) => filter === 'All' || r.status === filter)
 
     const handleSave = async () => {
         if (!status) return
@@ -96,9 +109,7 @@ function CourseDetail() {
                     <div>
                         <p className="font-semibold text-base leading-tight">{course.name}</p>
                         <p className="text-text-secondary text-xs">{course.code}</p>
-                        <span className="inline-block mt-0.5 text-[10px] bg-bg-elevated px-2 py-0.5 rounded-full text-text-secondary">
-                            Semester 3
-                        </span>
+                        
                     </div>
                 </div>
                 <button onClick={() => setShowDeleteCourse(true)} className="text-text-secondary text-lg">⋮</button>
@@ -214,15 +225,46 @@ function CourseDetail() {
 
             {/* Attendance History */}
             <div className="mx-4 mt-5 bg-bg-card border border-border rounded-2xl p-4">
-                <div className="flex items-center justify-between mb-3">
+                                <div className="flex items-center justify-between mb-3">
                     <p className="text-accent-blue font-semibold text-sm">ATTENDANCE HISTORY</p>
-                    <span className="text-text-secondary">🔽</span>
+                    <button
+                        onClick={() => setShowFilter((prev) => !prev)}
+                        className={`w-9 h-9 rounded-lg border flex items-center justify-center ${
+                            filter !== 'All'
+                                ? 'border-accent-blue bg-accent-blue/10 text-accent-blue'
+                                : 'border-border text-text-secondary'
+                        }`}
+                    >
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                        </svg>
+                    </button>
                 </div>
 
-                {!records || records.length === 0 ? (
+                {showFilter && (
+                    <div className="flex flex-wrap gap-2 mb-3">
+                        {filterOptions.map((opt) => (
+                            <button
+                                key={opt}
+                                onClick={() => setFilter(opt)}
+                                className={`px-3 py-1 rounded-full text-xs font-medium border ${
+                                    filter === opt
+                                        ? 'bg-violet-600 text-white border-violet-600'
+                                        : 'bg-bg-elevated text-text-secondary border-border'
+                                }`}
+                            >
+                                {opt === 'Class Cancelled' ? 'No Class' : opt}
+                            </button>
+                        ))}
+                    </div>
+                )}
+
+                                {!records || records.length === 0 ? (
                     <p className="text-text-secondary text-sm text-center py-4">No records yet</p>
+                ) : !filteredRecords || filteredRecords.length === 0 ? (
+                    <p className="text-text-secondary text-sm text-center py-4">No records for this filter</p>
                 ) : (
-                    records.map((r) => {
+                    filteredRecords.map((r) => {
                         const d = new Date(r.date)
                         const day = d.toLocaleDateString('en-US', { weekday: 'long' })
                         const dayNum = d.getDate()

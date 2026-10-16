@@ -38,7 +38,7 @@ export interface Profile {
 
 export interface ScheduleData {
   id?: number
-  kind: 'timetable' | 'examSchedule'
+    kind: 'timetable' | 'examSchedule' | 'notes'
   textContent?: string
   imageDataUrl?: string
   updatedAt: string

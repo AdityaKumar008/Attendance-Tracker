@@ -25,10 +25,9 @@ export function calculateStats(records: AttendanceRecord[]): AttendanceStats {
 
     const attendancePercent = totalClasses === 0 ? 0 : (attended / totalClasses) * 100
 
-    // Classes I Can Leave: max classes that can still be missed while keeping attendance > 75%
-    // maxAllowedAbsences such that attended / (attended + maxAllowedAbsences) > 0.75
-    // solving: maxAllowedAbsences < attended / 0.75 - attended
-    const maxAllowedAbsences = Math.floor(attended / 0.75 - attended - 0.0001) // small epsilon to handle strict >
+    // Classes I Can Leave: based on classes held so far, attendance must stay strictly > 75%
+    // (T - A) / T > 0.75  ->  A < T / 4  ->  maxAllowedAbsences = floor((T - 1) / 4)
+    const maxAllowedAbsences = totalClasses === 0 ? 0 : Math.floor((totalClasses - 1) / 4)
     const classesCanLeave = Math.max(0, maxAllowedAbsences - absent)
 
     // Classes Needed to reach 75%: smallest x (consecutive Present classes attended)

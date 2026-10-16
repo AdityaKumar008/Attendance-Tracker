@@ -82,6 +82,16 @@ function HamburgerDrawer({ isOpen, onClose, name, branch, semester, photoDataUrl
                         <p className="text-text-secondary text-xs">View upcoming exam dates</p>
                     </div>
                 </button>
+                        <button
+          onClick={() => goTo('/notes')}
+          className="flex items-center gap-3 py-3 text-left"
+        >
+          <span className="text-lg">📝</span>
+          <div>
+            <p className="text-text-primary text-sm font-medium">Notes</p>
+            <p className="text-text-secondary text-xs">Write quick notes</p>
+          </div>
+        </button>
 
                 <div className="flex items-center justify-between py-3">
                     <div className="flex items-center gap-3">
