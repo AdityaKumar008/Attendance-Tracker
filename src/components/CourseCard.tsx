@@ -1,45 +1,32 @@
+import { getCourseIcon } from '../utils/courseIcon'
+
 interface CourseCardProps {
     name: string
     code: string
     attendancePercent: number
     totalClasses: number
     classesCanLeave: number
-    colorTheme: 'blue' | 'green' | 'purple' | 'red' | 'orange'
+    colorIndex: number
     onClick?: () => void
     onDeleteClick?: () => void
 }
 
-const themeStyles = {
-    blue: {
-        bg: 'bg-blue-950/40',
-        border: 'border-blue-500/30',
-        ring: '#3b82f6',
-        badge: 'bg-blue-500/20 text-blue-400 border-blue-500/40',
-    },
-    green: {
-        bg: 'bg-emerald-950/40',
-        border: 'border-emerald-500/30',
-        ring: '#10b981',
-        badge: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40',
-    },
-    purple: {
-        bg: 'bg-violet-950/40',
-        border: 'border-violet-500/30',
-        ring: '#8b5cf6',
-        badge: 'bg-violet-500/20 text-violet-400 border-violet-500/40',
-    },
-    red: {
-        bg: 'bg-rose-950/40',
-        border: 'border-rose-500/30',
-        ring: '#f43f5e',
-        badge: 'bg-rose-500/20 text-rose-400 border-rose-500/40',
-    },
-    orange: {
-        bg: 'bg-amber-950/40',
-        border: 'border-amber-500/30',
-        ring: '#f59e0b',
-        badge: 'bg-amber-500/20 text-amber-400 border-amber-500/40',
-    },
+const tileColors = [
+    'bg-blue-600',
+    'bg-violet-500',
+    'bg-orange-500',
+    'bg-rose-500',
+    'bg-cyan-500',
+    'bg-emerald-500',
+]
+
+type Tone = 'green' | 'amber' | 'red' | 'neutral'
+
+const toneStyles: Record<Tone, { box: string; num: string }> = {
+    green: { box: 'bg-emerald-500/10 border-emerald-500/30', num: 'text-emerald-600' },
+    amber: { box: 'bg-amber-500/10 border-amber-500/30', num: 'text-amber-600' },
+    red: { box: 'bg-rose-500/10 border-rose-500/30', num: 'text-rose-600' },
+    neutral: { box: 'bg-bg-elevated border-border', num: 'text-text-secondary' },
 }
 
 function CourseCard({
@@ -48,67 +35,105 @@ function CourseCard({
     attendancePercent,
     totalClasses,
     classesCanLeave,
-    colorTheme,
+    colorIndex,
     onClick,
     onDeleteClick,
 }: CourseCardProps) {
-    const theme = themeStyles[colorTheme]
-    const circumference = 2 * Math.PI * 26
-    const offset = circumference - (attendancePercent / 100) * circumference
+    const size = 52
+    const stroke = 5
+    const radius = (size - stroke) / 2
+    const circumference = 2 * Math.PI * radius
+    const offset = circumference * (1 - Math.min(attendancePercent, 100) / 100)
+
+    const ringColor =
+        totalClasses === 0
+            ? '#3b82f6'
+            : attendancePercent > 75
+              ? '#22c55e'
+              : attendancePercent >= 65
+                ? '#eab308'
+                : '#ef4444'
+
+    const tone: Tone =
+        totalClasses === 0 ? 'neutral' : classesCanLeave >= 2 ? 'green' : classesCanLeave === 1 ? 'amber' : 'red'
+
+    const label = `${attendancePercent}%`
 
     return (
-        <div className={`rounded-2xl border ${theme.border} ${theme.bg} p-4 mb-3 cursor-pointer`} onClick={onClick}>
-            <div className="mb-3 flex items-start justify-between">
-                <div>
-                    <h3 className="text-text-primary font-semibold text-base">{name}</h3>
-                    <p className="text-text-secondary text-xs">{code}</p>
-                </div>
-                <button
-                    onClick={(e) => {
-                        e.stopPropagation()
-                        onDeleteClick?.()
-                    }}
-                    className="text-text-secondary text-2xl font-bold leading-none px-1"
+        <div
+            onClick={onClick}
+            className="flex items-center gap-2.5 rounded-2xl border border-border bg-bg-card p-3.5 mb-3 shadow-sm cursor-pointer"
+        >
+            <div
+                className={`w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-white ${
+                    tileColors[colorIndex % tileColors.length]
+                }`}
+            >
+                {getCourseIcon(name, code)}
+            </div>
+
+            <div className="flex-1 min-w-0">
+                <p className="text-text-primary font-semibold text-[15px] leading-snug break-words">{name}</p>
+                <p className="text-text-secondary text-xs mt-1">
+                    Total Classes: {totalClasses} <span className="text-text-muted">(P+A+Pr)</span>
+                </p>
+            </div>
+
+            <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="shrink-0">
+                <circle
+                    cx={size / 2}
+                    cy={size / 2}
+                    r={radius}
+                    fill="none"
+                    strokeWidth={stroke}
+                    style={{ stroke: 'var(--color-border)' }}
+                />
+                <circle
+                    cx={size / 2}
+                    cy={size / 2}
+                    r={radius}
+                    fill="none"
+                    stroke={ringColor}
+                    strokeWidth={stroke}
+                    strokeDasharray={circumference}
+                    strokeDashoffset={offset}
+                    strokeLinecap="round"
+                    transform={`rotate(-90 ${size / 2} ${size / 2})`}
+                />
+                <text
+                    x={size / 2}
+                    y={size / 2}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontSize={label.length > 4 ? 11 : 13}
+                    fontWeight={700}
+                    style={{ fill: 'var(--color-text-primary)' }}
                 >
-                    ⋮
-                </button>
+                    {label}
+                </text>
+            </svg>
+
+            <div className={`shrink-0 rounded-xl border px-2.5 py-1.5 text-center ${toneStyles[tone].box}`}>
+                <p className="text-text-secondary text-[10px] leading-tight">Can Leave</p>
+                <p className={`font-bold text-lg leading-tight ${toneStyles[tone].num}`}>{classesCanLeave}</p>
+                <p className="text-text-secondary text-[10px] leading-tight">
+                    {classesCanLeave === 1 ? 'class' : 'classes'}
+                </p>
             </div>
 
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                    <svg width="64" height="64" viewBox="0 0 64 64">
-                        <circle cx="32" cy="32" r="26" fill="none" stroke="currentColor" strokeWidth="5" className="text-white/10" />
-                        <circle
-                            cx="32"
-                            cy="32"
-                            r="26"
-                            fill="none"
-                            stroke={theme.ring}
-                            strokeWidth="5"
-                            strokeDasharray={circumference}
-                            strokeDashoffset={offset}
-                            strokeLinecap="round"
-                            transform="rotate(-90 32 32)"
-                        />
-                        <text x="32" y="37" textAnchor="middle" fontSize="13" fill="white" fontWeight="600">
-                            {attendancePercent}%
-                        </text>
-                    </svg>
-
-                    <div>
-                        <p className="text-text-secondary text-xs">Attendance</p>
-                        <p className="text-text-primary font-bold text-lg">{attendancePercent}%</p>
-                    </div>
-                </div>
-
-                <div className={`rounded-xl border px-3 py-2 text-center ${theme.badge} text-white`}>
-                    <p className="text-[10px] leading-tight opacity-80">Can Leave</p>
-                    <p className="font-bold text-base leading-tight">{classesCanLeave}</p>
-                    <p className="text-[10px] leading-tight opacity-80">{classesCanLeave === 1 ? 'class' : 'classes'}</p>
-                </div>
-            </div>
-
-            <p className="text-text-secondary text-xs mt-3">Total Classes: {totalClasses} (P+A+Pr)</p>
+            <button
+                onClick={(e) => {
+                    e.stopPropagation()
+                    onDeleteClick?.()
+                }}
+                className="self-start p-1 -mr-1 text-text-secondary"
+            >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                    <circle cx="5" cy="12" r="2" />
+                    <circle cx="12" cy="12" r="2" />
+                    <circle cx="19" cy="12" r="2" />
+                </svg>
+            </button>
         </div>
     )
 }

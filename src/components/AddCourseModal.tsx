@@ -8,7 +8,6 @@ interface AddCourseModalProps {
 function AddCourseModal({ onClose }: AddCourseModalProps) {
     const [courseName, setCourseName] = useState('')
     const [courseCode, setCourseCode] = useState('')
-    const [criteria, setCriteria] = useState(75)
 
     const handleCreate = async () => {
         if (!courseName.trim()) return
@@ -17,15 +16,15 @@ function AddCourseModal({ onClose }: AddCourseModalProps) {
             name: courseName.trim(),
             code: courseCode.trim() || undefined,
             semesterId: 1,
-            attendanceCriteria: criteria,
+            attendanceCriteria: 75,
         })
 
         onClose()
     }
 
     return (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 px-4">
-            <div className="bg-bg-card w-full max-w-md rounded-3xl p-4">
+        <div className="dialog-overlay fixed inset-0 bg-black/60 flex items-center justify-center z-[70] px-4 pt-20 pb-6">
+            <div className="dialog-card bg-bg-card border border-border w-full max-w-md rounded-3xl p-4 max-h-full overflow-y-auto">
                 <div className="flex items-center justify-between mb-2">
                     <button onClick={onClose} className="text-text-secondary text-lg leading-none">
                         ✕
@@ -35,8 +34,8 @@ function AddCourseModal({ onClose }: AddCourseModalProps) {
                 </div>
 
                 <div className="flex flex-col items-center mb-3">
-                    <div className="w-10 h-10 rounded-full bg-violet-500/20 flex items-center justify-center mb-1">
-                        <span className="text-lg">🎓</span>
+                    <div className="w-9 h-9 rounded-full bg-violet-500/20 flex items-center justify-center mb-1.5">
+                        <span className="text-base">🎓</span>
                     </div>
                     <p className="text-text-primary font-semibold text-base">Create a New Course</p>
                     <p className="text-text-secondary text-[11px] text-center">
@@ -44,7 +43,7 @@ function AddCourseModal({ onClose }: AddCourseModalProps) {
                     </p>
                 </div>
 
-                <div className="mb-2">
+                <div className="mb-3">
                     <label className="text-text-primary text-xs font-medium">
                         Course Name <span className="text-red-500">*</span>
                     </label>
@@ -55,10 +54,10 @@ function AddCourseModal({ onClose }: AddCourseModalProps) {
                         placeholder="e.g. Mathematics"
                         className="w-full mt-1 bg-bg-elevated border border-border rounded-lg px-3 py-2 text-text-primary text-sm outline-none focus:border-accent-blue"
                     />
-                    <p className="text-text-muted text-[10px] text-right">{courseName.length}/50</p>
+                    <p className="text-text-muted text-[10px] text-right mt-0.5">{courseName.length}/50</p>
                 </div>
 
-                <div className="mb-2">
+                <div className="mb-3">
                     <label className="text-text-primary text-xs font-medium">
                         Course Code <span className="text-text-muted font-normal">(Optional)</span>
                     </label>
@@ -69,30 +68,20 @@ function AddCourseModal({ onClose }: AddCourseModalProps) {
                         placeholder="e.g. MATH101"
                         className="w-full mt-1 bg-bg-elevated border border-border rounded-lg px-3 py-2 text-text-primary text-sm outline-none focus:border-accent-blue"
                     />
-                    <p className="text-text-muted text-[10px] text-right">{courseCode.length}/20</p>
+                    <p className="text-text-muted text-[10px] text-right mt-0.5">{courseCode.length}/20</p>
                 </div>
 
-                <div className="mb-2">
+                <div className="mb-3">
                     <label className="text-text-primary text-xs font-medium">Attendance Requirement</label>
-                    <select
-                        value={criteria}
-                        onChange={(e) => setCriteria(Number(e.target.value))}
-                        className="w-full mt-1 bg-bg-elevated border border-border rounded-lg px-3 py-2 text-text-primary text-sm outline-none focus:border-accent-blue"
-                    >
-                        <option value={50}>50%</option>
-                        <option value={60}>60%</option>
-                        <option value={70}>70%</option>
-                        <option value={75}>75% (Default)</option>
-                        <option value={80}>80%</option>
-                        <option value={90}>90%</option>
-                        <option value={100}>100%</option>
-                    </select>
+                    <div className="mt-1 bg-bg-elevated border border-border rounded-lg px-3 py-2 text-text-primary text-sm">
+                        75%
+                    </div>
                 </div>
 
-                <div className="bg-bg-elevated rounded-lg p-2 mb-3 flex gap-2">
+                <div className="bg-bg-elevated rounded-lg p-2 mb-5 flex gap-2">
                     <span className="text-accent-blue text-xs">ℹ️</span>
                     <p className="text-text-secondary text-[11px]">
-                        You can change this later from course settings.
+                        Attendance is calculated against a 75% requirement.
                     </p>
                 </div>
 

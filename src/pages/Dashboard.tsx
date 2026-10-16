@@ -1,29 +1,19 @@
 import { useState } from 'react'
-import DashboardHeader from '../components/DashboardHeader'
 import { useNavigate } from 'react-router-dom'
+import PageHeader from '../components/PageHeader'
 import CourseCard from '../components/CourseCard'
 import AddCourseModal from '../components/AddCourseModal'
+import ConfirmDialog from '../components/ConfirmDialog'
 import { useCourses } from '../hooks/useCourses'
 import { db } from '../db/db'
-import HamburgerDrawer from '../components/HamburgerDrawer'
-import ConfirmDialog from '../components/ConfirmDialog'
-import { useProfile } from '../hooks/useProfile'
-
-const colorThemes = ['blue', 'green', 'purple', 'red', 'orange'] as const
 
 function Dashboard() {
     const courses = useCourses()
     const navigate = useNavigate()
     const [showAddCourse, setShowAddCourse] = useState(false)
     const [deleteCourseId, setDeleteCourseId] = useState<number | null>(null)
-    const [showDrawer, setShowDrawer] = useState(false)
     const [showSearch, setShowSearch] = useState(false)
     const [searchQuery, setSearchQuery] = useState('')
-    const profile = useProfile()
-
-    const handleMenuClick = () => {
-        setShowDrawer((prev) => !prev)
-    }
 
     const closeSearch = () => {
         setShowSearch(false)
@@ -57,19 +47,30 @@ function Dashboard() {
                 (course.code ?? '').toLowerCase().includes(query)
         )
 
+    const searchButton = (
+        <button
+            onClick={(e) => {
+                e.stopPropagation()
+                handleSearchClick()
+            }}
+            className="w-10 h-10 shrink-0 rounded-xl bg-bg-card border border-border flex items-center justify-center text-text-primary shadow-sm"
+        >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <circle cx="11" cy="11" r="7" />
+                <line x1="21" y1="21" x2="16.5" y2="16.5" />
+            </svg>
+        </button>
+    )
+
     return (
         <div className="min-h-screen bg-bg-primary text-text-primary flex flex-col relative">
-            <DashboardHeader
-                name={profile?.name || 'Add your name'}
-                branch={profile?.branch || 'Add your branch'}
-                semester={profile?.semester || 'Semester'}
-                onMenuClick={handleMenuClick}
-                onHeaderBackgroundClick={() => setShowDrawer(false)}
-                onSearchClick={handleSearchClick}
-                hideBorder={showDrawer}
+            <PageHeader
+                title="Dashboard"
+                subtitle="Track and manage your attendance easily."
+                right={searchButton}
             />
 
-            <div className="flex-1 px-4 py-4 flex flex-col">
+            <div className="flex-1 px-4 pt-2 pb-28 flex flex-col">
                 {showSearch && (
                     <div className="relative mb-3">
                         <input
@@ -106,7 +107,7 @@ function Dashboard() {
                             attendancePercent={course.stats.attendancePercent}
                             totalClasses={course.stats.totalClasses}
                             classesCanLeave={course.stats.classesCanLeave}
-                            colorTheme={colorThemes[index % colorThemes.length]}
+                            colorIndex={index}
                             onClick={() => navigate(`/course/${course.id}`)}
                             onDeleteClick={() => setDeleteCourseId(course.id!)}
                         />
@@ -116,9 +117,13 @@ function Dashboard() {
 
             <button
                 onClick={() => setShowAddCourse(true)}
-                className="fixed bottom-6 right-6 w-14 h-14 rounded-full bg-gradient-to-br from-blue-600 to-violet-600 text-white text-2xl flex items-center justify-center shadow-lg"
+                aria-label="Add course"
+                className="fixed bottom-6 right-5 w-14 h-14 rounded-full bg-blue-600 text-white flex items-center justify-center shadow-lg shadow-blue-600/30"
             >
-                +
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                    <line x1="12" y1="5" x2="12" y2="19" />
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
             </button>
 
             {showAddCourse && <AddCourseModal onClose={() => setShowAddCourse(false)} />}
@@ -131,15 +136,6 @@ function Dashboard() {
                     onCancel={() => setDeleteCourseId(null)}
                 />
             )}
-
-            <HamburgerDrawer
-                isOpen={showDrawer}
-                onClose={() => setShowDrawer(false)}
-                name={profile?.name || 'Add your name'}
-                branch={profile?.branch || 'Add your branch'}
-                semester={profile?.semester || 'Semester'}
-                photoDataUrl={profile?.photoDataUrl}
-            />
         </div>
     )
 }

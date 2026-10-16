@@ -6,7 +6,6 @@ import { calculateStats } from '../utils/attendanceCalc'
 import type { AttendanceStatus } from '../types/attendance'
 import ConfirmDialog from '../components/ConfirmDialog'
 
-
 const statusOptions: AttendanceStatus[] = [
     'Present',
     'Absent',
@@ -14,6 +13,7 @@ const statusOptions: AttendanceStatus[] = [
     'Class Cancelled',
     'No Attendance',
 ]
+
 const filterOptions: (AttendanceStatus | 'All')[] = [
     'All',
     'Present',
@@ -24,11 +24,11 @@ const filterOptions: (AttendanceStatus | 'All')[] = [
 ]
 
 const statusColors: Record<AttendanceStatus, string> = {
-    Present: 'text-emerald-400 bg-emerald-500/20 border-emerald-500/40',
-    Absent: 'text-rose-400 bg-rose-500/20 border-rose-500/40',
-    Proxy: 'text-blue-400 bg-blue-500/20 border-blue-500/40',
-    'Class Cancelled': 'text-amber-400 bg-amber-500/20 border-amber-500/40',
-    'No Attendance': 'text-violet-400 bg-violet-500/20 border-violet-500/40',
+    Present: 'text-emerald-600 bg-emerald-500/20 border-emerald-500/40',
+    Absent: 'text-rose-600 bg-rose-500/20 border-rose-500/40',
+    Proxy: 'text-blue-600 bg-blue-500/20 border-blue-500/40',
+    'Class Cancelled': 'text-amber-600 bg-amber-500/20 border-amber-500/40',
+    'No Attendance': 'text-violet-600 bg-violet-500/20 border-violet-500/40',
 }
 
 function CourseDetail() {
@@ -48,7 +48,6 @@ function CourseDetail() {
     const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null)
     const [showDeleteCourse, setShowDeleteCourse] = useState(false)
     const dateInputRef = useRef<HTMLInputElement>(null)
-
     const [filter, setFilter] = useState<AttendanceStatus | 'All'>('All')
     const [showFilter, setShowFilter] = useState(false)
 
@@ -93,6 +92,24 @@ function CourseDetail() {
     const circumference = 2 * Math.PI * 30
     const offset = circumference - (stats.attendancePercent / 100) * circumference
 
+    const canLeaveBox =
+        stats.totalClasses === 0
+            ? 'border-border bg-bg-elevated'
+            : stats.classesCanLeave >= 2
+              ? 'border-emerald-500/30 bg-emerald-500/10'
+              : stats.classesCanLeave === 1
+                ? 'border-amber-500/30 bg-amber-500/10'
+                : 'border-rose-500/30 bg-rose-500/10'
+
+    const canLeaveLabel =
+        stats.totalClasses === 0
+            ? 'text-text-secondary'
+            : stats.classesCanLeave >= 2
+              ? 'text-emerald-600'
+              : stats.classesCanLeave === 1
+                ? 'text-amber-600'
+                : 'text-rose-600'
+
     return (
         <div className="min-h-screen bg-bg-primary text-text-primary pb-8">
             {/* Header */}
@@ -109,17 +126,23 @@ function CourseDetail() {
                     <div>
                         <p className="font-semibold text-base leading-tight">{course.name}</p>
                         <p className="text-text-secondary text-xs">{course.code}</p>
-                        
                     </div>
                 </div>
                 <button onClick={() => setShowDeleteCourse(true)} className="text-text-secondary text-lg">⋮</button>
             </div>
 
             {/* Stats block */}
-            <div className="mx-4 mt-5 bg-bg-card border border-border rounded-2xl p-4">
+            <div className="mx-4 mt-5 bg-bg-card border border-border rounded-2xl p-4 shadow-sm">
                 <div className="flex items-center gap-4 mb-4">
                     <svg width="76" height="76" viewBox="0 0 76 76">
-                        <circle cx="38" cy="38" r="30" fill="none" stroke="currentColor" strokeWidth="6" className="text-white/10" />
+                        <circle
+                            cx="38"
+                            cy="38"
+                            r="30"
+                            fill="none"
+                            strokeWidth="6"
+                            style={{ stroke: 'var(--color-border)' }}
+                        />
                         <circle
                             cx="38"
                             cy="38"
@@ -132,7 +155,14 @@ function CourseDetail() {
                             strokeLinecap="round"
                             transform="rotate(-90 38 38)"
                         />
-                        <text x="38" y="43" textAnchor="middle" fontSize="15" fill="white" fontWeight="700">
+                        <text
+                            x="38"
+                            y="43"
+                            textAnchor="middle"
+                            fontSize="15"
+                            fontWeight="700"
+                            style={{ fill: 'var(--color-text-primary)' }}
+                        >
                             {stats.attendancePercent}%
                         </text>
                     </svg>
@@ -146,30 +176,34 @@ function CourseDetail() {
 
                 <div className="grid grid-cols-3 gap-2">
                     <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-2 py-2">
-                        <p className="text-emerald-400 text-[11px]">Present</p>
+                        <p className="text-emerald-600 text-[11px]">Present</p>
                         <p className="font-bold text-base">{stats.present}</p>
                     </div>
                     <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-2 py-2">
-                        <p className="text-rose-400 text-[11px]">Absent</p>
+                        <p className="text-rose-600 text-[11px]">Absent</p>
                         <p className="font-bold text-base">{stats.absent}</p>
                     </div>
                     <div className="rounded-xl border border-blue-500/30 bg-blue-500/10 px-2 py-2">
-                        <p className="text-blue-400 text-[11px]">Proxy</p>
+                        <p className="text-blue-600 text-[11px]">Proxy</p>
                         <p className="font-bold text-base">{stats.proxy}</p>
                     </div>
                     <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-2 py-2">
-                        <p className="text-amber-400 text-[11px]">No Class</p>
+                        <p className="text-amber-600 text-[11px]">No Class</p>
                         <p className="font-bold text-base">{stats.noClass}</p>
                     </div>
-                    <div className="rounded-xl border border-violet-500/30 bg-violet-500/10 px-2 py-2 col-span-2">
-                        <p className="text-violet-400 text-[11px]">No Attendance</p>
+                    <div className="rounded-xl border border-violet-500/30 bg-violet-500/10 px-2 py-2">
+                        <p className="text-violet-600 text-[11px]">No Attendance</p>
                         <p className="font-bold text-base">{stats.noAttendance}</p>
+                    </div>
+                    <div className={`rounded-xl border px-2 py-2 ${canLeaveBox}`}>
+                        <p className={`text-[11px] ${canLeaveLabel}`}>Can Leave</p>
+                        <p className="font-bold text-base">{stats.classesCanLeave}</p>
                     </div>
                 </div>
 
                 {stats.attendancePercent < 75 && stats.classesNeeded > 0 && (
                     <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5">
-                        <p className="text-amber-400 text-xs font-medium">
+                        <p className="text-amber-600 text-xs font-medium">
                             🔴 Attend the next <span className="font-bold">{stats.classesNeeded}</span> {stats.classesNeeded === 1 ? 'class' : 'classes'} to reach 75% (out of {stats.classesNeededTotal} total classes)
                         </p>
                     </div>
@@ -177,7 +211,7 @@ function CourseDetail() {
             </div>
 
             {/* Mark Attendance */}
-            <div className="mx-4 mt-5 bg-bg-card border border-border rounded-2xl p-4">
+            <div className="mx-4 mt-5 bg-bg-card border border-border rounded-2xl p-4 shadow-sm">
                 <p className="text-accent-blue font-semibold text-sm mb-3">MARK ATTENDANCE</p>
 
                 <label className="text-text-secondary text-xs">Date</label>
@@ -224,8 +258,8 @@ function CourseDetail() {
             </div>
 
             {/* Attendance History */}
-            <div className="mx-4 mt-5 bg-bg-card border border-border rounded-2xl p-4">
-                                <div className="flex items-center justify-between mb-3">
+            <div className="mx-4 mt-5 bg-bg-card border border-border rounded-2xl p-4 shadow-sm">
+                <div className="flex items-center justify-between mb-3">
                     <p className="text-accent-blue font-semibold text-sm">ATTENDANCE HISTORY</p>
                     <button
                         onClick={() => setShowFilter((prev) => !prev)}
@@ -259,7 +293,7 @@ function CourseDetail() {
                     </div>
                 )}
 
-                                {!records || records.length === 0 ? (
+                {!records || records.length === 0 ? (
                     <p className="text-text-secondary text-sm text-center py-4">No records yet</p>
                 ) : !filteredRecords || filteredRecords.length === 0 ? (
                     <p className="text-text-secondary text-sm text-center py-4">No records for this filter</p>
