@@ -1,32 +1,51 @@
+import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { useBackDismiss } from '../hooks/useBackDismiss'
+import { useScrollLock } from '../hooks/useScrollLock'
+import Icon from './Icon'
+
 interface ConfirmDialogProps {
   title: string
-  message: string
+  message: ReactNode
+  confirmLabel?: string
+  tone?: 'danger' | 'default'
   onConfirm: () => void
   onCancel: () => void
 }
 
-function ConfirmDialog({ title, message, onConfirm, onCancel }: ConfirmDialogProps) {
-  return (
-    <div className="dialog-overlay fixed inset-0 bg-black/60 flex items-center justify-center z-[60] px-4">
-  <div className="dialog-card bg-bg-card border border-border w-full max-w-sm rounded-2xl p-5">
-        <h3 className="text-text-primary font-semibold text-base mb-1">{title}</h3>
-        <p className="text-text-secondary text-sm mb-4">{message}</p>
-        <div className="flex gap-3">
-          <button
-            onClick={onCancel}
-            className="flex-1 py-2.5 rounded-lg border border-border text-text-primary text-sm font-medium"
-          >
+function ConfirmDialog({ title, message, confirmLabel = 'Delete', tone = 'danger', onConfirm, onCancel }: ConfirmDialogProps) {
+  useBackDismiss(onCancel)
+  useScrollLock()
+
+  return createPortal(
+    <div className="fixed inset-0 z-[80] flex items-center justify-center px-6" role="alertdialog" aria-modal="true" aria-label={title}>
+      <button aria-label="Cancel" className="overlay-in absolute inset-0 cursor-default bg-black/60" onClick={onCancel} />
+      <div className="dialog-in relative w-full max-w-sm rounded-[28px] border border-line bg-surface p-6">
+        <div
+          className={`mb-4 flex h-12 w-12 items-center justify-center rounded-2xl ${
+            tone === 'danger' ? 'bg-st-absent/12 text-st-absent' : 'bg-accent/20 text-accent-text'
+          }`}
+        >
+          <Icon name={tone === 'danger' ? 'trash' : 'info'} size={22} />
+        </div>
+        <h3 className="text-lg font-bold">{title}</h3>
+        <div className="mt-1.5 text-sm leading-relaxed text-ink-2">{message}</div>
+        <div className="mt-6 flex gap-3">
+          <button onClick={onCancel} className="pressable h-12 flex-1 rounded-2xl bg-surface-2 text-sm font-semibold">
             Cancel
           </button>
           <button
             onClick={onConfirm}
-            className="flex-1 py-2.5 rounded-lg bg-rose-600 text-white text-sm font-medium"
+            className={`pressable h-12 flex-1 rounded-2xl text-sm font-bold ${
+              tone === 'danger' ? 'bg-st-absent text-white' : 'bg-accent text-on-accent'
+            }`}
           >
-            Delete
+            {confirmLabel}
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

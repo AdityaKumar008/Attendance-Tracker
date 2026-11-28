@@ -1,353 +1,523 @@
-import { useState, useRef } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useMemo, useRef, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
-import { calculateStats } from '../utils/attendanceCalc'
-import type { AttendanceStatus } from '../types/attendance'
+import type { AttendanceRecord, AttendanceStatus, ClassSlot } from '../types/attendance'
+import { calculateStats, projectPercent, standingCopy } from '../utils/attendanceCalc'
+import { addRecord, deleteCourseCascade } from '../utils/actions'
+import { formatDate, formatTime, minutesOf, relativeDayLabel, WEEKDAYS_SHORT, WEEK_ORDER } from '../utils/date'
+import { STANDING_META, STATUSES, STATUS_META, courseColor } from '../utils/status'
+import { useToast } from '../context/toast'
+import { useNow } from '../hooks/useNow'
+import CourseIcon from '../utils/courseIcon'
+import PageHeader from '../components/PageHeader'
+import Ring from '../components/Ring'
+import Icon from '../components/Icon'
+import WeekStrip from '../components/WeekStrip'
+import StatusPicker from '../components/StatusPicker'
+import MonthCalendar from '../components/MonthCalendar'
+import RecordSheet from '../components/RecordSheet'
+import CourseFormSheet from '../components/CourseFormSheet'
+import SlotSheet from '../components/SlotSheet'
 import ConfirmDialog from '../components/ConfirmDialog'
-
-const statusOptions: AttendanceStatus[] = [
-    'Present',
-    'Absent',
-    'Proxy',
-    'Class Cancelled',
-    'No Attendance',
-]
-
-const filterOptions: (AttendanceStatus | 'All')[] = [
-    'All',
-    'Present',
-    'Absent',
-    'Proxy',
-    'Class Cancelled',
-    'No Attendance',
-]
-
-const statusColors: Record<AttendanceStatus, string> = {
-    Present: 'text-emerald-600 bg-emerald-500/20 border-emerald-500/40',
-    Absent: 'text-rose-600 bg-rose-500/20 border-rose-500/40',
-    Proxy: 'text-blue-600 bg-blue-500/20 border-blue-500/40',
-    'Class Cancelled': 'text-amber-600 bg-amber-500/20 border-amber-500/40',
-    'No Attendance': 'text-violet-600 bg-violet-500/20 border-violet-500/40',
-}
+import Sheet from '../components/Sheet'
+import { Chip, EmptyState, IconButton, PrimaryButton, Segmented, SectionTitle, Stepper } from '../components/ui'
+import { toISODate } from '../utils/date'
 
 function CourseDetail() {
-    const { courseId } = useParams()
-    const navigate = useNavigate()
-    const id = Number(courseId)
+  const { courseId } = useParams()
+  const id = Number(courseId)
+  const navigate = useNavigate()
+  const toast = useToast()
+  const now = useNow()
+  const today = toISODate(now)
 
-    const course = useLiveQuery(() => db.courses.get(id), [id])
-    const records = useLiveQuery(
-        () => db.attendanceRecords.where('courseId').equals(id).reverse().sortBy('date'),
-        [id]
-    )
+  const course = useLiveQuery(() => (Number.isFinite(id) ? db.courses.get(id).then((c) => c ?? null) : null), [id])
+  const records = useLiveQuery(() => db.attendanceRecords.where('courseId').equals(id).toArray(), [id])
+  const slots = useLiveQuery(() => db.slots.where('courseId').equals(id).toArray(), [id])
 
-    const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
-    const [status, setStatus] = useState<AttendanceStatus | ''>('')
-    const [note, setNote] = useState('')
-    const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null)
-    const [showDeleteCourse, setShowDeleteCourse] = useState(false)
-    const dateInputRef = useRef<HTMLInputElement>(null)
-    const [filter, setFilter] = useState<AttendanceStatus | 'All'>('All')
-    const [showFilter, setShowFilter] = useState(false)
+  const [date, setDate] = useState(today)
+  const [status, setStatus] = useState<AttendanceStatus | ''>('')
+  const [note, setNote] = useState('')
+  const [proxyBy, setProxyBy] = useState('')
+  const [showNote, setShowNote] = useState(false)
+  const [historyView, setHistoryView] = useState<'list' | 'calendar'>('list')
+  const [filter, setFilter] = useState<AttendanceStatus | 'All'>('All')
+  const [calendarDay, setCalendarDay] = useState<string | undefined>(undefined)
+  const [editRecord, setEditRecord] = useState<AttendanceRecord | null>(null)
+  const [menu, setMenu] = useState(false)
+  const [editCourse, setEditCourse] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [slotSheet, setSlotSheet] = useState<{ slot?: ClassSlot } | null>(null)
+  const [attendNext, setAttendNext] = useState(0)
+  const [missNext, setMissNext] = useState(0)
+  const markRef = useRef<HTMLDivElement>(null)
 
-    const stats = records ? calculateStats(records) : null
+  const sorted = useMemo(
+    () => [...(records ?? [])].sort((a, b) => (a.date === b.date ? (b.id ?? 0) - (a.id ?? 0) : a.date < b.date ? 1 : -1)),
+    [records],
+  )
 
-    const filteredRecords = records?.filter((r) => filter === 'All' || r.status === filter)
-
-    const handleSave = async () => {
-        if (!status) return
-
-        await db.attendanceRecords.add({
-            courseId: id,
-            date,
-            status,
-            note: note.trim() || undefined,
-        })
-
-        setStatus('')
-        setNote('')
+  const marks = useMemo(() => {
+    const m = new Map<string, AttendanceStatus[]>()
+    for (const r of [...sorted].reverse()) {
+      const list = m.get(r.date)
+      if (list) list.push(r.status)
+      else m.set(r.date, [r.status])
     }
+    return m
+  }, [sorted])
 
-    const handleDeleteRecord = async () => {
-        if (deleteTargetId === null) return
-        await db.attendanceRecords.delete(deleteTargetId)
-        setDeleteTargetId(null)
+  const stats = useMemo(() => calculateStats(records ?? [], course?.attendanceCriteria), [records, course?.attendanceCriteria])
+
+  const grouped = useMemo(() => {
+    const list = sorted.filter((r) => filter === 'All' || r.status === filter)
+    const groups: { key: string; label: string; items: AttendanceRecord[] }[] = []
+    for (const r of list) {
+      const key = r.date.slice(0, 7)
+      let g = groups[groups.length - 1]
+      if (!g || g.key !== key) {
+        g = { key, label: formatDate(`${key}-01`, { month: 'long', year: 'numeric' }), items: [] }
+        groups.push(g)
+      }
+      g.items.push(r)
     }
+    return groups
+  }, [sorted, filter])
 
-    const handleDeleteCourse = async () => {
-        await db.attendanceRecords.where('courseId').equals(id).delete()
-        await db.courses.delete(id)
-        navigate('/')
-    }
-
-    if (!course || !stats) {
-        return (
-            <div className="min-h-screen bg-bg-primary flex items-center justify-center">
-                <p className="text-text-secondary">Loading...</p>
-            </div>
-        )
-    }
-
-    const circumference = 2 * Math.PI * 30
-    const offset = circumference - (stats.attendancePercent / 100) * circumference
-
-    const canLeaveBox =
-        stats.totalClasses === 0
-            ? 'border-border bg-bg-elevated'
-            : stats.classesCanLeave >= 2
-              ? 'border-emerald-500/30 bg-emerald-500/10'
-              : stats.classesCanLeave === 1
-                ? 'border-amber-500/30 bg-amber-500/10'
-                : 'border-rose-500/30 bg-rose-500/10'
-
-    const canLeaveLabel =
-        stats.totalClasses === 0
-            ? 'text-text-secondary'
-            : stats.classesCanLeave >= 2
-              ? 'text-emerald-600'
-              : stats.classesCanLeave === 1
-                ? 'text-amber-600'
-                : 'text-rose-600'
-
+  if (course === null) {
     return (
-        <div className="min-h-screen bg-bg-primary text-text-primary pb-8">
-            {/* Header */}
-            <div className="flex items-center justify-between px-4 py-4 border-b border-border">
-                <button onClick={() => navigate(-1)} className="text-text-primary">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <polyline points="15 18 9 12 15 6" />
-                    </svg>
-                </button>
-                <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-xl bg-violet-500/20 flex items-center justify-center text-lg">
-                        📖
-                    </div>
-                    <div>
-                        <p className="font-semibold text-base leading-tight">{course.name}</p>
-                        <p className="text-text-secondary text-xs">{course.code}</p>
-                    </div>
-                </div>
-                <button onClick={() => setShowDeleteCourse(true)} className="text-text-secondary text-lg">⋮</button>
-            </div>
-
-            {/* Stats block */}
-            <div className="mx-4 mt-5 bg-bg-card border border-border rounded-2xl p-4 shadow-sm">
-                <div className="flex items-center gap-4 mb-4">
-                    <svg width="76" height="76" viewBox="0 0 76 76">
-                        <circle
-                            cx="38"
-                            cy="38"
-                            r="30"
-                            fill="none"
-                            strokeWidth="6"
-                            style={{ stroke: 'var(--color-border)' }}
-                        />
-                        <circle
-                            cx="38"
-                            cy="38"
-                            r="30"
-                            fill="none"
-                            stroke="#3b82f6"
-                            strokeWidth="6"
-                            strokeDasharray={circumference}
-                            strokeDashoffset={offset}
-                            strokeLinecap="round"
-                            transform="rotate(-90 38 38)"
-                        />
-                        <text
-                            x="38"
-                            y="43"
-                            textAnchor="middle"
-                            fontSize="15"
-                            fontWeight="700"
-                            style={{ fill: 'var(--color-text-primary)' }}
-                        >
-                            {stats.attendancePercent}%
-                        </text>
-                    </svg>
-                    <div>
-                        <p className="text-accent-blue text-xs font-medium">Attendance</p>
-                        <p className="text-2xl font-bold">{stats.attendancePercent}%</p>
-                        <p className="text-text-secondary text-xs mt-1">Total Classes</p>
-                        <p className="text-lg font-bold">{stats.totalClasses}</p>
-                    </div>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2">
-                    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-2 py-2">
-                        <p className="text-emerald-600 text-[11px]">Present</p>
-                        <p className="font-bold text-base">{stats.present}</p>
-                    </div>
-                    <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-2 py-2">
-                        <p className="text-rose-600 text-[11px]">Absent</p>
-                        <p className="font-bold text-base">{stats.absent}</p>
-                    </div>
-                    <div className="rounded-xl border border-blue-500/30 bg-blue-500/10 px-2 py-2">
-                        <p className="text-blue-600 text-[11px]">Proxy</p>
-                        <p className="font-bold text-base">{stats.proxy}</p>
-                    </div>
-                    <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-2 py-2">
-                        <p className="text-amber-600 text-[11px]">No Class</p>
-                        <p className="font-bold text-base">{stats.noClass}</p>
-                    </div>
-                    <div className="rounded-xl border border-violet-500/30 bg-violet-500/10 px-2 py-2">
-                        <p className="text-violet-600 text-[11px]">No Attendance</p>
-                        <p className="font-bold text-base">{stats.noAttendance}</p>
-                    </div>
-                    <div className={`rounded-xl border px-2 py-2 ${canLeaveBox}`}>
-                        <p className={`text-[11px] ${canLeaveLabel}`}>Can Leave</p>
-                        <p className="font-bold text-base">{stats.classesCanLeave}</p>
-                    </div>
-                </div>
-
-                {stats.attendancePercent < 75 && stats.classesNeeded > 0 && (
-                    <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5">
-                        <p className="text-amber-600 text-xs font-medium">
-                            🔴 Attend the next <span className="font-bold">{stats.classesNeeded}</span> {stats.classesNeeded === 1 ? 'class' : 'classes'} to reach 75% (out of {stats.classesNeededTotal} total classes)
-                        </p>
-                    </div>
-                )}
-            </div>
-
-            {/* Mark Attendance */}
-            <div className="mx-4 mt-5 bg-bg-card border border-border rounded-2xl p-4 shadow-sm">
-                <p className="text-accent-blue font-semibold text-sm mb-3">MARK ATTENDANCE</p>
-
-                <label className="text-text-secondary text-xs">Date</label>
-                <input
-                    ref={dateInputRef}
-                    type="date"
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    onClick={() => dateInputRef.current?.showPicker?.()}
-                    className="w-full mt-1 mb-3 bg-bg-elevated border border-border rounded-lg px-3 py-2 text-text-primary text-sm outline-none focus:border-accent-blue cursor-pointer"
-                />
-
-                <label className="text-text-secondary text-xs">Status</label>
-                <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as AttendanceStatus)}
-                    className="w-full mt-1 mb-3 bg-bg-elevated border border-border rounded-lg px-3 py-2 text-text-primary text-sm outline-none focus:border-accent-blue"
-                >
-                    <option value="">Select Attendance Status</option>
-                    {statusOptions.map((s) => (
-                        <option key={s} value={s}>
-                            {s === 'Class Cancelled' ? 'Class Cancelled (No Class)' : s}
-                        </option>
-                    ))}
-                </select>
-
-                <label className="text-text-secondary text-xs">Note (Optional)</label>
-                <textarea
-                    value={note}
-                    onChange={(e) => setNote(e.target.value.slice(0, 120))}
-                    placeholder="Add a note..."
-                    rows={3}
-                    className="w-full mt-1 bg-bg-elevated border border-border rounded-lg px-3 py-2 text-text-primary text-sm outline-none focus:border-accent-blue resize-none"
-                />
-                <p className="text-text-muted text-[10px] text-right mb-3">{note.length}/120</p>
-
-                <button
-                    onClick={handleSave}
-                    disabled={!status}
-                    className="w-full bg-gradient-to-r from-blue-600 to-violet-600 text-white font-semibold py-2.5 rounded-lg text-sm disabled:opacity-40"
-                >
-                    Save Attendance
-                </button>
-            </div>
-
-            {/* Attendance History */}
-            <div className="mx-4 mt-5 bg-bg-card border border-border rounded-2xl p-4 shadow-sm">
-                <div className="flex items-center justify-between mb-3">
-                    <p className="text-accent-blue font-semibold text-sm">ATTENDANCE HISTORY</p>
-                    <button
-                        onClick={() => setShowFilter((prev) => !prev)}
-                        className={`w-9 h-9 rounded-lg border flex items-center justify-center ${
-                            filter !== 'All'
-                                ? 'border-accent-blue bg-accent-blue/10 text-accent-blue'
-                                : 'border-border text-text-secondary'
-                        }`}
-                    >
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-                        </svg>
-                    </button>
-                </div>
-
-                {showFilter && (
-                    <div className="flex flex-wrap gap-2 mb-3">
-                        {filterOptions.map((opt) => (
-                            <button
-                                key={opt}
-                                onClick={() => setFilter(opt)}
-                                className={`px-3 py-1 rounded-full text-xs font-medium border ${
-                                    filter === opt
-                                        ? 'bg-violet-600 text-white border-violet-600'
-                                        : 'bg-bg-elevated text-text-secondary border-border'
-                                }`}
-                            >
-                                {opt === 'Class Cancelled' ? 'No Class' : opt}
-                            </button>
-                        ))}
-                    </div>
-                )}
-
-                {!records || records.length === 0 ? (
-                    <p className="text-text-secondary text-sm text-center py-4">No records yet</p>
-                ) : !filteredRecords || filteredRecords.length === 0 ? (
-                    <p className="text-text-secondary text-sm text-center py-4">No records for this filter</p>
-                ) : (
-                    filteredRecords.map((r) => {
-                        const d = new Date(r.date)
-                        const day = d.toLocaleDateString('en-US', { weekday: 'long' })
-                        const dayNum = d.getDate()
-                        const month = d.toLocaleDateString('en-US', { month: 'short' }).toUpperCase()
-
-                        return (
-                            <div key={r.id} className="flex items-start gap-3 py-2.5 border-b border-border last:border-0">
-                                <div className="bg-bg-elevated rounded-lg px-2 py-1 text-center min-w-[42px]">
-                                    <p className="text-sm font-bold leading-none">{dayNum}</p>
-                                    <p className="text-[9px] text-text-secondary">{month}</p>
-                                </div>
-                                <div className="flex-1">
-                                    <p className="text-sm font-medium">{day}</p>
-                                    {r.note && <p className="text-text-secondary text-xs">Note: {r.note}</p>}
-                                </div>
-                                <span className={`text-[10px] font-semibold px-2.5 py-1 rounded-full border whitespace-nowrap self-start ${statusColors[r.status]}`}>
-                                    {r.status === 'Class Cancelled' ? 'NO CLASS' : r.status.toUpperCase()}
-                                </span>
-                                <button
-                                    onClick={() => setDeleteTargetId(r.id!)}
-                                    className="text-text-muted hover:text-rose-400 text-sm self-start"
-                                >
-                                    🗑
-                                </button>
-                            </div>
-                        )
-                    })
-                )}
-            </div>
-
-            {deleteTargetId !== null && (
-                <ConfirmDialog
-                    title="Delete Attendance Record"
-                    message="This will permanently remove this attendance entry and update your stats. This cannot be undone."
-                    onConfirm={handleDeleteRecord}
-                    onCancel={() => setDeleteTargetId(null)}
-                />
-            )}
-
-            {showDeleteCourse && (
-                <ConfirmDialog
-                    title="Delete Course"
-                    message="This will permanently delete this course and all its attendance records. This cannot be undone."
-                    onConfirm={handleDeleteCourse}
-                    onCancel={() => setShowDeleteCourse(false)}
-                />
-            )}
-        </div>
+      <div className="min-h-dvh">
+        <PageHeader back title="Course" />
+        <main className="mx-auto max-w-lg px-5 pt-4">
+          <EmptyState
+            icon="alert"
+            title="Course not found"
+            text="It may have been deleted."
+            action={<PrimaryButton onClick={() => navigate('/', { replace: true })}>Back to Home</PrimaryButton>}
+          />
+        </main>
+      </div>
     )
+  }
+
+  if (!course || !records) {
+    return (
+      <div className="min-h-dvh">
+        <PageHeader back title="" />
+        <main className="mx-auto max-w-lg px-5">
+          <div className="card h-56 animate-pulse" />
+        </main>
+      </div>
+    )
+  }
+
+  const standing = STANDING_META[stats.standing]
+  const copy = standingCopy(stats)
+  const color = courseColor(course.color, course.id)
+  const projected = projectPercent(stats, attendNext, missNext)
+  const planning = attendNext + missNext > 0
+  const dayRecords = marks.get(date) ?? []
+  const weeklySlots = [...(slots ?? [])].sort(
+    (a, b) => WEEK_ORDER.indexOf(a.day) - WEEK_ORDER.indexOf(b.day) || minutesOf(a.start) - minutesOf(b.start),
+  )
+  const counts: Record<AttendanceStatus, number> = {
+    Present: stats.present,
+    Absent: stats.absent,
+    Proxy: stats.proxy,
+    'Class Cancelled': stats.noClass,
+    'No Attendance': stats.noAttendance,
+  }
+
+  const save = async () => {
+    if (!status) return
+    const recId = await addRecord(id, status, date, note, proxyBy)
+    navigator.vibrate?.(12)
+    toast({
+      message: `${STATUS_META[status].label} · ${relativeDayLabel(date)}`,
+      actionLabel: 'Undo',
+      onAction: () => db.attendanceRecords.delete(recId),
+    })
+    setStatus('')
+    setNote('')
+    setProxyBy('')
+    setShowNote(false)
+  }
+
+  const markDay = (iso: string) => {
+    setDate(iso)
+    markRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  return (
+    <div className="min-h-dvh pb-16">
+      <PageHeader
+        back
+        wrap
+        eyebrow={course.code || 'Course'}
+        title={course.name}
+        right={<IconButton icon="more" label="Course options" onClick={() => setMenu(true)} />}
+      />
+
+      <main className="mx-auto max-w-lg px-5">
+        {/* ---------- Hero ---------- */}
+        <section className="card rise overflow-hidden p-5">
+          <div className="flex items-center gap-5">
+            <Ring value={stats.attendancePercent} size={124} stroke={11} color={standing.color} marker={stats.target}>
+              <span className="num text-[28px] font-extrabold leading-none">
+                {stats.totalClasses ? `${stats.attendancePercent}%` : '—'}
+              </span>
+              <span className="mt-1 text-[11px] font-semibold text-ink-3">target {stats.target}%</span>
+            </Ring>
+            <div className="min-w-0 flex-1">
+              <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-2xl text-[#111214]" style={{ background: color }}>
+                <CourseIcon name={course.name} code={course.code} size={20} />
+              </div>
+              <p className={`text-[19px] font-extrabold leading-tight tracking-tight ${standing.text}`}>{copy.title}</p>
+              <p className="mt-1 text-[13px] leading-snug text-ink-2">{copy.detail}</p>
+            </div>
+          </div>
+
+          <div className="mt-5 grid grid-cols-3 gap-2">
+            <Tile label="Attended" value={stats.attended} sub={`/${stats.totalClasses}`} />
+            <Tile label="Missed" value={stats.absent} tone="text-st-absent" />
+            <Tile
+              label={stats.standing === 'danger' ? 'Need' : 'Can skip'}
+              value={stats.standing === 'danger' ? stats.classesNeeded : stats.classesCanLeave}
+              tone={standing.text}
+            />
+          </div>
+          <div className="no-scrollbar -mx-5 mt-3 flex gap-1.5 overflow-x-auto px-5">
+            {STATUSES.map((s) => (
+              <span
+                key={s}
+                className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11.5px] font-semibold ${STATUS_META[s].soft} ${STATUS_META[s].text}`}
+              >
+                {STATUS_META[s].label}
+                <span className="num font-extrabold">{counts[s]}</span>
+              </span>
+            ))}
+          </div>
+        </section>
+
+        {/* ---------- Mark ---------- */}
+        <div ref={markRef} className="scroll-mt-24" />
+        <SectionTitle>Mark attendance</SectionTitle>
+        <section className="card p-4">
+          <WeekStrip value={date} onChange={setDate} marks={marks} />
+          <p className="mt-3 mb-3 flex flex-wrap items-center gap-1.5 px-1 text-[12.5px] text-ink-2">
+            <span className="font-semibold text-ink">{relativeDayLabel(date)}</span>
+            {dayRecords.length > 0 ? (
+              <>
+                · already marked
+                {dayRecords.map((s, i) => (
+                  <span key={i} className={`font-semibold ${STATUS_META[s].text}`}>
+                    {STATUS_META[s].label}
+                  </span>
+                ))}
+                <span className="text-ink-3">(saving adds another class)</span>
+              </>
+            ) : (
+              <span className="text-ink-3">· nothing marked yet</span>
+            )}
+          </p>
+          <StatusPicker value={status} onChange={setStatus} />
+          {status === 'Proxy' && (
+            <input
+              value={proxyBy}
+              onChange={(e) => setProxyBy(e.target.value.slice(0, 40))}
+              placeholder="Proxy given by (optional)"
+              className="field mt-3"
+            />
+          )}
+          {showNote ? (
+            <div className="mt-3">
+              <input
+                autoFocus
+                value={note}
+                onChange={(e) => setNote(e.target.value.slice(0, 120))}
+                placeholder="Add a note…"
+                className="field"
+                enterKeyHint="done"
+              />
+              <p className="mt-1 px-1 text-right text-[11px] text-ink-3">{note.length}/120</p>
+            </div>
+          ) : (
+            <button onClick={() => setShowNote(true)} className="mt-3 flex items-center gap-1.5 px-1 text-[13px] font-semibold text-ink-2">
+              <Icon name="plus" size={15} /> Add a note
+            </button>
+          )}
+          <PrimaryButton onClick={save} disabled={!status} className="mt-4">
+            <Icon name="check" size={18} />
+            {status ? `Save ${STATUS_META[status].label} · ${relativeDayLabel(date)}` : 'Choose a status'}
+          </PrimaryButton>
+        </section>
+
+        {/* ---------- Planner ---------- */}
+        <SectionTitle>Plan ahead</SectionTitle>
+        <section className="card p-4">
+          <div className="flex items-center justify-between gap-3 py-1">
+            <div>
+              <p className="text-[14px] font-bold">Attend next</p>
+              <p className="text-[12px] text-ink-3">classes</p>
+            </div>
+            <Stepper value={attendNext} onChange={setAttendNext} min={0} max={99} />
+          </div>
+          <div className="my-2 h-px bg-line" />
+          <div className="flex items-center justify-between gap-3 py-1">
+            <div>
+              <p className="text-[14px] font-bold">Miss next</p>
+              <p className="text-[12px] text-ink-3">classes</p>
+            </div>
+            <Stepper value={missNext} onChange={setMissNext} min={0} max={99} />
+          </div>
+          <div
+            className={`mt-3 flex items-center gap-3 rounded-2xl border p-3.5 ${
+              !planning ? 'border-line bg-surface-2' : projected >= stats.target ? STANDING_META.safe.soft : STANDING_META.danger.soft
+            }`}
+          >
+            <div className="min-w-0 flex-1">
+              <p className="text-[12px] font-semibold text-ink-2">{planning ? 'You would be at' : 'Right now'}</p>
+              <p
+                className={`num text-[26px] font-extrabold leading-tight ${
+                  !planning ? '' : projected >= stats.target ? 'text-st-present' : 'text-st-absent'
+                }`}
+              >
+                {planning || stats.totalClasses ? `${planning ? projected : stats.attendancePercent}%` : '—'}
+              </p>
+            </div>
+            <p className="max-w-[55%] text-right text-[12.5px] leading-snug text-ink-2">
+              {!planning
+                ? 'Use the steppers to see where your attendance would land.'
+                : projected >= stats.target
+                  ? `Still at or above your ${stats.target}% target.`
+                  : `Below your ${stats.target}% target.`}
+            </p>
+          </div>
+          {planning && (
+            <button
+              onClick={() => {
+                setAttendNext(0)
+                setMissNext(0)
+              }}
+              className="mt-2 w-full py-1.5 text-[12.5px] font-semibold text-ink-3"
+            >
+              Reset
+            </button>
+          )}
+        </section>
+
+        {/* ---------- Weekly classes ---------- */}
+        <SectionTitle
+          action={
+            <button onClick={() => setSlotSheet({})} className="flex items-center gap-1 text-[13px] font-semibold text-accent-text">
+              <Icon name="plus" size={15} /> Add
+            </button>
+          }
+        >
+          Weekly classes
+        </SectionTitle>
+        {weeklySlots.length ? (
+          <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
+            {weeklySlots.map((s) => (
+              <button
+                key={s.id}
+                onClick={() => setSlotSheet({ slot: s })}
+                className="card pressable shrink-0 px-4 py-3 text-left"
+              >
+                <p className="text-[12px] font-bold uppercase text-ink-3">{WEEKDAYS_SHORT[s.day]}</p>
+                <p className="num text-[14px] font-bold">{formatTime(s.start)}</p>
+                {s.room && <p className="text-[11.5px] text-ink-3">{s.room}</p>}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <button onClick={() => setSlotSheet({})} className="card pressable flex w-full items-center gap-3 p-4 text-left">
+            <Icon name="clock" size={20} className="text-ink-3" />
+            <span className="flex-1 text-[13.5px] text-ink-2">Add when this class happens to see it on Home each day.</span>
+          </button>
+        )}
+
+        {/* ---------- History ---------- */}
+        <SectionTitle action={<span className="text-[13px] font-medium text-ink-3">{records.length} entries</span>}>History</SectionTitle>
+        <Segmented
+          value={historyView}
+          onChange={setHistoryView}
+          options={[
+            { value: 'list', label: <><Icon name="list" size={16} /> List</> },
+            { value: 'calendar', label: <><Icon name="calendar" size={16} /> Calendar</> },
+          ]}
+          className="mb-3"
+        />
+
+        {historyView === 'list' ? (
+          <>
+            <div className="no-scrollbar -mx-5 mb-3 flex gap-2 overflow-x-auto px-5">
+              {(['All', ...STATUSES] as const).map((opt) => (
+                <Chip key={opt} active={filter === opt} onClick={() => setFilter(opt)}>
+                  {opt !== 'All' && <span className="h-2 w-2 rounded-full" style={{ background: STATUS_META[opt].color }} />}
+                  {opt === 'All' ? 'All' : STATUS_META[opt].label}
+                  <span className="opacity-60">{opt === 'All' ? records.length : counts[opt]}</span>
+                </Chip>
+              ))}
+            </div>
+            {records.length === 0 ? (
+              <EmptyState icon="calendar" title="No entries yet" text="Classes you mark will appear here." />
+            ) : grouped.length === 0 ? (
+              <EmptyState icon="filter" title="Nothing here" text="No entries match this filter." />
+            ) : (
+              grouped.map((g) => (
+                <div key={g.key} className="mb-4">
+                  <p className="mb-2 px-1 text-[12px] font-bold tracking-wide text-ink-3 uppercase">{g.label}</p>
+                  <div className="card divide-y divide-line overflow-hidden">
+                    {g.items.map((r) => (
+                      <RecordRow key={r.id} record={r} onClick={() => setEditRecord(r)} />
+                    ))}
+                  </div>
+                </div>
+              ))
+            )}
+          </>
+        ) : (
+          <section className="card p-4">
+            <MonthCalendar marks={marks} selected={calendarDay} onSelect={setCalendarDay} />
+            {calendarDay && (
+              <div className="mt-4 border-t border-line pt-4">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <p className="text-[14px] font-bold">{formatDate(calendarDay, { weekday: 'long', day: 'numeric', month: 'short' })}</p>
+                  <button onClick={() => markDay(calendarDay)} className="flex items-center gap-1 text-[13px] font-semibold text-accent-text">
+                    <Icon name="plus" size={15} /> Mark this day
+                  </button>
+                </div>
+                {sorted.filter((r) => r.date === calendarDay).length === 0 ? (
+                  <p className="text-[13px] text-ink-3">Nothing marked.</p>
+                ) : (
+                  <div className="divide-y divide-line">
+                    {sorted
+                      .filter((r) => r.date === calendarDay)
+                      .map((r) => (
+                        <RecordRow key={r.id} record={r} onClick={() => setEditRecord(r)} compact />
+                      ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        )}
+      </main>
+
+      {menu && (
+        <Sheet title={course.name} subtitle={course.code} onClose={() => setMenu(false)}>
+          <div className="flex flex-col gap-2 pb-2">
+            <MenuItem
+              icon="edit"
+              label="Edit course"
+              hint="Name, code, target, colour"
+              onClick={() => {
+                setMenu(false)
+                setEditCourse(true)
+              }}
+            />
+            <MenuItem
+              icon="clock"
+              label="Add to timetable"
+              hint="Weekly class time"
+              onClick={() => {
+                setMenu(false)
+                setSlotSheet({})
+              }}
+            />
+            <MenuItem
+              icon="trash"
+              label="Delete course"
+              hint="Removes all its attendance"
+              danger
+              onClick={() => {
+                setMenu(false)
+                setConfirmDelete(true)
+              }}
+            />
+          </div>
+        </Sheet>
+      )}
+      {editCourse && <CourseFormSheet course={course} onClose={() => setEditCourse(false)} />}
+      {slotSheet && <SlotSheet slot={slotSheet.slot} defaultCourseId={id} onClose={() => setSlotSheet(null)} />}
+      {editRecord && <RecordSheet record={editRecord} onClose={() => setEditRecord(null)} />}
+      {confirmDelete && (
+        <ConfirmDialog
+          title={`Delete ${course.name}?`}
+          message={`This permanently deletes the course, its ${records.length} attendance ${
+            records.length === 1 ? 'entry' : 'entries'
+          } and its timetable slots. Consider exporting a backup first.`}
+          onConfirm={async () => {
+            setConfirmDelete(false)
+            await deleteCourseCascade(id)
+            toast({ message: `${course.name} deleted` })
+            navigate('/', { replace: true })
+          }}
+          onCancel={() => setConfirmDelete(false)}
+        />
+      )}
+    </div>
+  )
+}
+
+function Tile({ label, value, sub, tone = '' }: { label: string; value: number; sub?: string; tone?: string }) {
+  return (
+    <div className="rounded-2xl bg-surface-2 px-3 py-3">
+      <p className={`num text-[22px] font-extrabold leading-none ${tone}`}>
+        {value}
+        {sub && <span className="text-[13px] font-semibold text-ink-3">{sub}</span>}
+      </p>
+      <p className="mt-1.5 text-[11.5px] font-semibold text-ink-3">{label}</p>
+    </div>
+  )
+}
+
+function RecordRow({ record, onClick, compact }: { record: AttendanceRecord; onClick: () => void; compact?: boolean }) {
+  const meta = STATUS_META[record.status]
+  return (
+    <button onClick={onClick} className={`flex w-full items-center gap-3 text-left active:bg-surface-2 ${compact ? 'py-2.5' : 'px-4 py-3'}`}>
+      {!compact && (
+        <div className="flex w-10 shrink-0 flex-col items-center rounded-xl bg-surface-2 py-1.5">
+          <span className="num text-[16px] font-extrabold leading-none">{Number(record.date.slice(8))}</span>
+          <span className="mt-0.5 text-[10px] font-semibold text-ink-3 uppercase">{formatDate(record.date, { weekday: 'short' })}</span>
+        </div>
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="text-[14px] font-semibold">
+          {compact ? STATUS_META[record.status].hint : (['Today', 'Yesterday'].includes(relativeDayLabel(record.date)) ? relativeDayLabel(record.date) : formatDate(record.date, { weekday: 'long' }))}
+        </p>
+        {(record.note || record.proxyBy) && (
+          <p className="truncate text-[12.5px] text-ink-2">
+            {record.proxyBy && `by ${record.proxyBy}`}
+            {record.proxyBy && record.note && ' · '}
+            {record.note}
+          </p>
+        )}
+      </div>
+      <span className={`inline-flex h-7 shrink-0 items-center rounded-full border px-2.5 text-[11.5px] font-bold ${meta.soft} ${meta.text}`}>
+        {meta.label}
+      </span>
+      <Icon name="chevron-right" size={16} className="shrink-0 text-ink-3" />
+    </button>
+  )
+}
+
+function MenuItem({ icon, label, hint, onClick, danger }: { icon: string; label: string; hint: string; onClick: () => void; danger?: boolean }) {
+  return (
+    <button onClick={onClick} className="pressable flex items-center gap-3.5 rounded-2xl bg-surface-2 p-3.5 text-left">
+      <span
+        className={`flex h-10 w-10 items-center justify-center rounded-xl ${danger ? 'bg-st-absent/12 text-st-absent' : 'bg-surface text-ink'}`}
+      >
+        <Icon name={icon} size={19} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={`block text-[14.5px] font-bold ${danger ? 'text-st-absent' : ''}`}>{label}</span>
+        <span className="block text-[12.5px] text-ink-3">{hint}</span>
+      </span>
+    </button>
+  )
 }
 
 export default CourseDetail

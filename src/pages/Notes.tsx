@@ -1,136 +1,97 @@
-import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useMemo, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
-import type { ScheduleData } from '../types/attendance'
-import ConfirmDialog from '../components/ConfirmDialog'
+import type { Note } from '../types/attendance'
 import PageHeader from '../components/PageHeader'
+import NoteEditorSheet from '../components/NoteEditorSheet'
+import Icon from '../components/Icon'
+import { EmptyState, PrimaryButton } from '../components/ui'
 
 function Notes() {
-    const navigate = useNavigate()
-    const [record, setRecord] = useState<ScheduleData | null>(null)
-    const [textInput, setTextInput] = useState('')
-    const [isEditing, setIsEditing] = useState(false)
-    const [showDelete, setShowDelete] = useState(false)
+  const notes = useLiveQuery(() => db.notes.toArray(), [])
+  const [editing, setEditing] = useState<{ note?: Note } | null>(null)
+  const [query, setQuery] = useState('')
 
-    const hasContent = !!record?.textContent
+  const list = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return (notes ?? [])
+      .filter((n) => !q || n.title.toLowerCase().includes(q) || n.body.toLowerCase().includes(q))
+      .sort((a, b) => b.pinned - a.pinned || (a.updatedAt < b.updatedAt ? 1 : -1))
+  }, [notes, query])
 
-    useEffect(() => {
-        async function load() {
-            const existing = await db.schedules.where('kind').equals('notes').first()
-            setRecord(existing || null)
-            setTextInput(existing?.textContent || '')
-            setIsEditing(!existing?.textContent)
-        }
-        load()
-    }, [])
+  return (
+    <div className="min-h-dvh pb-nav">
+      <PageHeader
+        eyebrow="Only on this device"
+        title="Notes"
+      />
+      <main className="mx-auto max-w-lg px-5">
+        {notes && notes.length > 0 && (
+          <div className="relative mb-4">
+            <Icon name="search" size={18} className="absolute top-1/2 left-4 -translate-y-1/2 text-ink-3" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={`Search ${notes.length} ${notes.length === 1 ? 'note' : 'notes'}`}
+              className="field !rounded-2xl !pl-11"
+              enterKeyHint="search"
+            />
+          </div>
+        )}
 
-    const handleSave = async () => {
-        const text = textInput.trim()
-        if (!text) return
-
-        const data: Omit<ScheduleData, 'id'> = {
-            kind: 'notes',
-            textContent: text,
-            updatedAt: new Date().toISOString(),
-        }
-
-        if (record?.id) {
-            await db.schedules.update(record.id, data)
-        } else {
-            await db.schedules.add(data)
-        }
-
-        const updated = await db.schedules.where('kind').equals('notes').first()
-        setRecord(updated || null)
-        setIsEditing(false)
-    }
-
-    const handleDelete = async () => {
-        if (record?.id) {
-            await db.schedules.update(record.id, { textContent: undefined })
-        }
-        setTextInput('')
-        const updated = await db.schedules.where('kind').equals('notes').first()
-        setRecord(updated || null)
-        setShowDelete(false)
-        setIsEditing(true)
-    }
-
-    const handleCancel = () => {
-        if (hasContent) {
-            setTextInput(record?.textContent || '')
-            setIsEditing(false)
-        } else {
-            navigate('/')
-        }
-    }
-
-    return (
-        <div className="min-h-screen bg-bg-primary text-text-primary pb-8">
-            <PageHeader title="Notes" subtitle="Write anything you want to remember" />
-
-            <div className="mx-4 mt-5 bg-bg-card border border-border rounded-2xl p-4">
-                {isEditing ? (
-                    <>
-                        <textarea
-                            value={textInput}
-                            onChange={(e) => setTextInput(e.target.value.slice(0, 5000))}
-                            placeholder="Type your note here..."
-                            rows={10}
-                            className="w-full bg-bg-elevated border border-border rounded-lg px-3 py-2 text-text-primary text-sm outline-none focus:border-accent-blue resize-none"
-                        />
-                        <p className="text-text-secondary text-[10px] text-right mb-4">{textInput.length}/5000</p>
-
-                        <button
-                            onClick={handleSave}
-                            disabled={!textInput.trim()}
-                            className="w-full bg-gradient-to-r from-blue-600 to-violet-600 text-white font-semibold py-2.5 rounded-lg text-sm mb-2 disabled:opacity-40"
-                        >
-                            Save Note
-                        </button>
-                        <button onClick={handleCancel} className="w-full text-accent-blue text-sm py-1.5">
-                            Cancel
-                        </button>
-
-                        <p className="text-text-secondary text-[10px] text-center mt-3">
-                            🔒 Your notes are stored only on your device.
-                        </p>
-                    </>
-                ) : (
-                    <>
-                        <div className="mb-3">
-                            <p className="text-text-primary font-semibold text-sm">Current Note</p>
-                            {record?.updatedAt && (
-                                <p className="text-text-secondary text-[10px]">
-                                    Last updated: {new Date(record.updatedAt).toLocaleString()}
-                                </p>
-                            )}
-                        </div>
-                        <pre className="text-text-primary text-sm whitespace-pre-wrap font-sans mb-3">
-                            {record?.textContent}
-                        </pre>
-                        <div className="flex gap-4">
-                            <button onClick={() => setIsEditing(true)} className="text-accent-blue text-xs font-medium">
-                                ✏️ Edit Note
-                            </button>
-                            <button onClick={() => setShowDelete(true)} className="text-rose-400 text-xs font-medium">
-                                🗑 Delete Note
-                            </button>
-                        </div>
-                    </>
+        {notes === undefined ? (
+          <div className="card h-40 animate-pulse" />
+        ) : notes.length === 0 ? (
+          <EmptyState
+            icon="note"
+            title="No notes yet"
+            text="Assignment deadlines, things a professor said, lab partners — jot it down."
+            action={
+              <PrimaryButton onClick={() => setEditing({})} className="!w-auto px-6">
+                <Icon name="plus" size={18} /> New note
+              </PrimaryButton>
+            }
+          />
+        ) : list.length === 0 ? (
+          <EmptyState icon="search" title="No matches" text={`Nothing found for "${query}".`} />
+        ) : (
+          <div className="columns-2 gap-3">
+            <button
+              onClick={() => setEditing({})}
+              className="pressable mb-3 flex w-full break-inside-avoid flex-col items-start gap-6 rounded-3xl hero-gradient p-4 text-left"
+            >
+              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-black/10">
+                <Icon name="plus" size={20} strokeWidth={2.6} />
+              </span>
+              <span className="text-[15px] font-bold">New note</span>
+            </button>
+            {list.map((n) => (
+              <button
+                key={n.id}
+                onClick={() => setEditing({ note: n })}
+                className="card rise pressable mb-3 block w-full break-inside-avoid p-4 text-left"
+              >
+                <div className="flex items-start gap-2">
+                  {n.title && <p className="min-w-0 flex-1 text-[15px] font-bold leading-snug break-words">{n.title}</p>}
+                  {n.pinned === 1 && <Icon name="pushpin" size={15} className="mt-0.5 ml-auto shrink-0 text-accent-text" />}
+                </div>
+                {n.body && (
+                  <p className={`line-clamp-[9] text-[13px] leading-relaxed whitespace-pre-wrap break-words text-ink-2 ${n.title ? 'mt-1.5' : ''}`}>
+                    {n.body}
+                  </p>
                 )}
-            </div>
+                <p className="mt-3 text-[11px] font-medium text-ink-3">
+                  {new Date(n.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                </p>
+              </button>
+            ))}
+          </div>
+        )}
+      </main>
 
-            {showDelete && (
-                <ConfirmDialog
-                    title="Delete Note"
-                    message="This will permanently delete your note. This cannot be undone."
-                    onConfirm={handleDelete}
-                    onCancel={() => setShowDelete(false)}
-                />
-            )}
-        </div>
-    )
+      {editing && <NoteEditorSheet note={editing.note} onClose={() => setEditing(null)} />}
+    </div>
+  )
 }
 
 export default Notes

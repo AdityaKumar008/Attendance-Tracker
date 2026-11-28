@@ -1,141 +1,108 @@
-import { getCourseIcon } from '../utils/courseIcon'
+import type { CourseWithStats } from '../hooks/useCourses'
+import { shortStanding } from '../utils/attendanceCalc'
+import { STANDING_META, STATUS_META, courseColor } from '../utils/status'
+import CourseIcon from '../utils/courseIcon'
+import type { AttendanceStatus } from '../types/attendance'
+import Icon from './Icon'
 
 interface CourseCardProps {
-    name: string
-    code: string
-    attendancePercent: number
-    totalClasses: number
-    classesCanLeave: number
-    colorIndex: number
-    onClick?: () => void
-    onDeleteClick?: () => void
+  course: CourseWithStats
+  onOpen: () => void
+  onQuickMark: (status: AttendanceStatus) => void
 }
 
-const tileColors = [
-    'bg-blue-600',
-    'bg-violet-500',
-    'bg-orange-500',
-    'bg-rose-500',
-    'bg-cyan-500',
-    'bg-emerald-500',
-]
+function CourseCard({ course, onOpen, onQuickMark }: CourseCardProps) {
+  const { stats } = course
+  const standing = STANDING_META[stats.standing]
+  const fill = Math.max(0, Math.min(100, stats.attendancePercent))
 
-type Tone = 'green' | 'amber' | 'red' | 'neutral'
-
-const toneStyles: Record<Tone, { box: string; num: string }> = {
-    green: { box: 'bg-emerald-500/10 border-emerald-500/30', num: 'text-emerald-600' },
-    amber: { box: 'bg-amber-500/10 border-amber-500/30', num: 'text-amber-600' },
-    red: { box: 'bg-rose-500/10 border-rose-500/30', num: 'text-rose-600' },
-    neutral: { box: 'bg-bg-elevated border-border', num: 'text-text-secondary' },
-}
-
-function CourseCard({
-    name,
-    code,
-    attendancePercent,
-    totalClasses,
-    classesCanLeave,
-    colorIndex,
-    onClick,
-    onDeleteClick,
-}: CourseCardProps) {
-    const size = 52
-    const stroke = 5
-    const radius = (size - stroke) / 2
-    const circumference = 2 * Math.PI * radius
-    const offset = circumference * (1 - Math.min(attendancePercent, 100) / 100)
-
-    const ringColor =
-        totalClasses === 0
-            ? '#3b82f6'
-            : attendancePercent > 75
-              ? '#22c55e'
-              : attendancePercent >= 65
-                ? '#eab308'
-                : '#ef4444'
-
-    const tone: Tone =
-        totalClasses === 0 ? 'neutral' : classesCanLeave >= 2 ? 'green' : classesCanLeave === 1 ? 'amber' : 'red'
-
-    const label = `${attendancePercent}%`
-
-    return (
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') onOpen()
+      }}
+      className="card cursor-pointer p-4"
+    >
+      <div className="flex items-start gap-3">
         <div
-            onClick={onClick}
-            className="flex items-center gap-2.5 rounded-2xl border border-border bg-bg-card p-3.5 mb-3 shadow-sm cursor-pointer"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-[#111214]"
+          style={{ background: courseColor(course.color, course.id) }}
         >
-            <div
-                className={`w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-white ${
-                    tileColors[colorIndex % tileColors.length]
-                }`}
-            >
-                {getCourseIcon(name, code)}
-            </div>
-
-            <div className="flex-1 min-w-0">
-                <p className="text-text-primary font-semibold text-[15px] leading-snug break-words">{name}</p>
-                <p className="text-text-secondary text-xs mt-1">
-                    Total Classes: {totalClasses} <span className="text-text-muted">(P+A+Pr)</span>
-                </p>
-            </div>
-
-            <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="shrink-0">
-                <circle
-                    cx={size / 2}
-                    cy={size / 2}
-                    r={radius}
-                    fill="none"
-                    strokeWidth={stroke}
-                    style={{ stroke: 'var(--color-border)' }}
-                />
-                <circle
-                    cx={size / 2}
-                    cy={size / 2}
-                    r={radius}
-                    fill="none"
-                    stroke={ringColor}
-                    strokeWidth={stroke}
-                    strokeDasharray={circumference}
-                    strokeDashoffset={offset}
-                    strokeLinecap="round"
-                    transform={`rotate(-90 ${size / 2} ${size / 2})`}
-                />
-                <text
-                    x={size / 2}
-                    y={size / 2}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fontSize={label.length > 4 ? 11 : 13}
-                    fontWeight={700}
-                    style={{ fill: 'var(--color-text-primary)' }}
-                >
-                    {label}
-                </text>
-            </svg>
-
-            <div className={`shrink-0 rounded-xl border px-2.5 py-1.5 text-center ${toneStyles[tone].box}`}>
-                <p className="text-text-secondary text-[10px] leading-tight">Can Leave</p>
-                <p className={`font-bold text-lg leading-tight ${toneStyles[tone].num}`}>{classesCanLeave}</p>
-                <p className="text-text-secondary text-[10px] leading-tight">
-                    {classesCanLeave === 1 ? 'class' : 'classes'}
-                </p>
-            </div>
-
-            <button
-                onClick={(e) => {
-                    e.stopPropagation()
-                    onDeleteClick?.()
-                }}
-                className="self-start p-1 -mr-1 text-text-secondary"
-            >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                    <circle cx="5" cy="12" r="2" />
-                    <circle cx="12" cy="12" r="2" />
-                    <circle cx="19" cy="12" r="2" />
-                </svg>
-            </button>
+          <CourseIcon name={course.name} code={course.code} />
         </div>
-    )
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-bold leading-snug break-words">{course.name}</p>
+          <p className="mt-0.5 truncate text-[12.5px] text-ink-2">
+            {course.code ? `${course.code} · ` : ''}
+            {stats.totalClasses} {stats.totalClasses === 1 ? 'class' : 'classes'}
+            {stats.noClass > 0 && ` · ${stats.noClass} cancelled`}
+          </p>
+        </div>
+        <div className="text-right">
+          <p className={`num text-[22px] font-extrabold leading-none ${stats.standing === 'empty' ? 'text-ink-3' : ''}`}>
+            {stats.totalClasses === 0 ? '—' : `${stats.attendancePercent}%`}
+          </p>
+          <p className="mt-1 text-[11px] font-medium text-ink-3">target {stats.target}%</p>
+        </div>
+      </div>
+
+      {/* progress with target marker */}
+      <div className="relative mt-3.5 h-2 rounded-full bg-surface-3">
+        <div
+          className="h-full rounded-full transition-[width] duration-500"
+          style={{ width: `${fill}%`, background: standing.color }}
+        />
+        <div className="absolute -top-1 h-4 w-0.5 rounded-full bg-ink/70" style={{ left: `calc(${stats.target}% - 1px)` }} />
+      </div>
+
+      <div className="mt-3.5 flex items-center gap-2">
+        <span className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-bold ${standing.soft} ${standing.text}`}>
+          <span className="h-1.5 w-1.5 rounded-full" style={{ background: standing.color }} />
+          {shortStanding(stats)}
+        </span>
+
+        {course.todayRecords.length > 0 && (
+          <span className="flex items-center gap-1 text-[11.5px] font-medium text-ink-3">
+            Today
+            {course.todayRecords.slice(0, 3).map((r) => (
+              <span
+                key={r.id}
+                className={`flex h-5 min-w-5 items-center justify-center rounded-md px-1 text-[10px] font-bold ${STATUS_META[r.status].soft} ${STATUS_META[r.status].text}`}
+              >
+                {STATUS_META[r.status].letter}
+              </span>
+            ))}
+          </span>
+        )}
+
+        <div className="ml-auto flex gap-1.5">
+          <button
+            onClick={(e) => {
+              e.stopPropagation()
+              onQuickMark('Absent')
+            }}
+            aria-label={`Mark absent today in ${course.name}`}
+            className="pressable flex h-10 w-10 items-center justify-center rounded-full border border-line bg-surface-2 text-st-absent"
+          >
+            <Icon name="x" size={18} strokeWidth={2.5} />
+          </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation()
+              onQuickMark('Present')
+            }}
+            aria-label={`Mark present today in ${course.name}`}
+            className="pressable flex h-10 w-10 items-center justify-center rounded-full bg-accent text-on-accent"
+          >
+            <Icon name="check" size={18} strokeWidth={2.75} />
+          </button>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 export default CourseCard

@@ -1,40 +1,56 @@
 import type { ReactNode } from 'react'
-import { useDrawer } from '../context/DrawerContext'
+import { useNavigate } from 'react-router-dom'
+import Icon from './Icon'
 
 interface PageHeaderProps {
-  title: string
-  subtitle?: string
+  title: ReactNode
+  eyebrow?: ReactNode
   right?: ReactNode
+  /** show a back button (sub pages) */
+  back?: boolean | string
+  /** allow a long title to wrap onto two lines */
+  wrap?: boolean
 }
 
-function PageHeader({ title, subtitle, right }: PageHeaderProps) {
-  const { toggle, close } = useDrawer()
+/** Sticky page header that respects the phone's status-bar inset. */
+function PageHeader({ title, eyebrow, right, back, wrap }: PageHeaderProps) {
+  const navigate = useNavigate()
+
+  const goBack = () => {
+    if (typeof back === 'string') {
+      navigate(back)
+      return
+    }
+    // Opened directly (e.g. from the home-screen shortcut) – there is nothing to go back to.
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
+    if (idx > 0) navigate(-1)
+    else navigate('/', { replace: true })
+  }
 
   return (
-    <header
-      onClick={close}
-      className="sticky top-0 z-[60] flex items-center gap-3 px-4 h-[72px] bg-bg-primary text-text-primary"
-    >
-      <button
-        onClick={(e) => {
-          e.stopPropagation()
-          toggle()
-        }}
-        className="w-10 h-10 shrink-0 rounded-xl bg-bg-card border border-border flex items-center justify-center text-text-primary shadow-sm"
-      >
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-          <line x1="3" y1="6" x2="21" y2="6" />
-          <line x1="3" y1="12" x2="21" y2="12" />
-          <line x1="3" y1="18" x2="21" y2="18" />
-        </svg>
-      </button>
-
-      <div className="flex-1 min-w-0">
-        <p className="font-bold text-xl leading-tight">{title}</p>
-        {subtitle && <p className="text-text-secondary text-[11px] leading-tight mt-0.5">{subtitle}</p>}
+    <header className="pt-safe sticky top-0 z-40 bg-bg/85 backdrop-blur-xl">
+      <div className="mx-auto flex min-h-[68px] max-w-lg items-center gap-3 px-5 py-3">
+        {back && (
+          <button
+            onClick={goBack}
+            aria-label="Back"
+            className="pressable -ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface"
+          >
+            <Icon name="chevron-left" size={22} />
+          </button>
+        )}
+        <div className="min-w-0 flex-1">
+          {eyebrow && <p className="truncate text-[13px] font-medium text-ink-2">{eyebrow}</p>}
+          <h1
+            className={`font-extrabold tracking-tight ${
+              wrap ? 'line-clamp-2 text-[22px] leading-[1.15]' : 'truncate text-[26px] leading-tight'
+            }`}
+          >
+            {title}
+          </h1>
+        </div>
+        {right && <div className="flex shrink-0 items-center gap-2">{right}</div>}
       </div>
-
-      {right}
     </header>
   )
 }

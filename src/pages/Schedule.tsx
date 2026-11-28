@@ -1,239 +1,300 @@
-import { useState, useEffect } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
-import type { ScheduleData } from '../types/attendance'
+import type { ClassSlot, Exam } from '../types/attendance'
+import { daysBetween, formatDate, formatTime, minutesOf, WEEK_ORDER, WEEKDAYS_LONG, WEEKDAYS_SHORT } from '../utils/date'
+import { courseColor } from '../utils/status'
+import { useNow } from '../hooks/useNow'
+import { toISODate } from '../utils/date'
+import CourseIcon from '../utils/courseIcon'
 import PageHeader from '../components/PageHeader'
+import SlotSheet from '../components/SlotSheet'
+import ExamSheet from '../components/ExamSheet'
+import AttachmentCard from '../components/AttachmentCard'
+import Icon from '../components/Icon'
+import { EmptyState, Segmented, SectionTitle } from '../components/ui'
 
-const config = {
-    timetable: { title: 'Timetable', subtitle: 'Add your class timetable' },
-    examSchedule: { title: 'Exam Schedule', subtitle: 'Add your exam schedule' },
-}
+type Tab = 'week' | 'exams'
 
 function Schedule() {
-    const navigate = useNavigate()
-    const { kind } = useParams<{ kind: 'timetable' | 'examSchedule' }>()
-    const activeKind = kind === 'examSchedule' ? 'examSchedule' : 'timetable'
-    const meta = config[activeKind]
+  const [params, setParams] = useSearchParams()
+  const tab: Tab = params.get('tab') === 'exams' ? 'exams' : 'week'
+  const now = useNow()
 
-    const [record, setRecord] = useState<ScheduleData | null>(null)
-    const [view, setView] = useState<'image' | 'text'>('image')
-    const [textInput, setTextInput] = useState('')
-    const [imagePreview, setImagePreview] = useState<string | undefined>(undefined)
-    const [isEditing, setIsEditing] = useState(false)
+  return (
+    <div className="min-h-dvh pb-nav">
+      <PageHeader
+        eyebrow={tab === 'week' ? 'Weekly timetable' : 'Exams & tests'}
+        title="Schedule"
+      />
+      <main className="mx-auto max-w-lg px-5">
+        <Segmented
+          value={tab}
+          onChange={(t) => setParams(t === 'week' ? {} : { tab: t }, { replace: true })}
+          options={[
+            { value: 'week', label: <><Icon name="clock" size={16} /> Classes</> },
+            { value: 'exams', label: <><Icon name="target" size={16} /> Exams</> },
+          ]}
+        />
+        {tab === 'week' ? <WeekView now={now} /> : <ExamsView now={now} />}
+      </main>
+    </div>
+  )
+}
 
-    const hasContent = !!(record?.textContent || record?.imageDataUrl)
+function WeekView({ now }: { now: Date }) {
+  const navigate = useNavigate()
+  const todayDay = now.getDay()
+  const [day, setDay] = useState(todayDay)
+  const [sheet, setSheet] = useState<{ slot?: ClassSlot } | null>(null)
+  const slots = useLiveQuery(() => db.slots.toArray(), [])
+  const courses = useLiveQuery(() => db.courses.toArray(), [])
 
-    useEffect(() => {
-        async function load() {
-            const existing = await db.schedules.where('kind').equals(activeKind).first()
-            if (existing && (existing.textContent || existing.imageDataUrl)) {
-                setRecord(existing)
-                setTextInput(existing.textContent || '')
-                setImagePreview(existing.imageDataUrl)
-                setView(existing.imageDataUrl ? 'image' : 'text')
-                setIsEditing(false)
-            } else {
-                setRecord(existing || null)
-                setTextInput('')
-                setImagePreview(undefined)
-                setIsEditing(true)
-            }
+  const byCourse = useMemo(() => new Map((courses ?? []).map((c) => [c.id!, c])), [courses])
+  const countByDay = useMemo(() => {
+    const m = new Map<number, number>()
+    for (const s of slots ?? []) if (byCourse.has(s.courseId)) m.set(s.day, (m.get(s.day) ?? 0) + 1)
+    return m
+  }, [slots, byCourse])
+
+  const daySlots = (slots ?? [])
+    .filter((s) => s.day === day && byCourse.has(s.courseId))
+    .sort((a, b) => minutesOf(a.start) - minutesOf(b.start))
+
+  const totalMinutes = daySlots.reduce((n, s) => n + Math.max(0, minutesOf(s.end) - minutesOf(s.start)), 0)
+  const nowMin = now.getHours() * 60 + now.getMinutes()
+
+  return (
+    <>
+      <div className="mt-4 grid grid-cols-7 gap-1.5">
+        {WEEK_ORDER.map((d) => {
+          const active = d === day
+          const count = countByDay.get(d) ?? 0
+          return (
+            <button
+              key={d}
+              onClick={() => setDay(d)}
+              className={`pressable flex flex-col items-center rounded-2xl border py-2.5 ${
+                active ? 'border-transparent bg-ink text-bg' : 'border-line bg-surface'
+              }`}
+            >
+              <span className={`text-[11.5px] font-bold ${active ? '' : d === todayDay ? 'text-accent-text' : 'text-ink-2'}`}>
+                {WEEKDAYS_SHORT[d]}
+              </span>
+              <span className={`num mt-1 text-[15px] font-extrabold ${active ? '' : count ? '' : 'text-ink-3'}`}>{count || '·'}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      <SectionTitle
+        action={
+          daySlots.length > 0 && (
+            <span className="text-[13px] font-medium text-ink-3">
+              {daySlots.length} {daySlots.length === 1 ? 'class' : 'classes'} · {Math.floor(totalMinutes / 60)}h
+              {totalMinutes % 60 ? ` ${totalMinutes % 60}m` : ''}
+            </span>
+          )
         }
-        load()
-    }, [activeKind])
+      >
+        {day === todayDay ? 'Today' : WEEKDAYS_LONG[day]}
+      </SectionTitle>
 
-    const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0]
-        if (!file) return
-        const reader = new FileReader()
-        reader.onload = () => setImagePreview(reader.result as string)
-        reader.readAsDataURL(file)
-    }
-
-    const handleSave = async () => {
-        if (!textInput.trim() && !imagePreview) return
-
-        const data: Omit<ScheduleData, 'id'> = {
-            kind: activeKind,
-            textContent: textInput.trim() || undefined,
-            imageDataUrl: imagePreview,
-            updatedAt: new Date().toISOString(),
-        }
-
-        if (record?.id) {
-            await db.schedules.update(record.id, data)
-        } else {
-            await db.schedules.add(data)
-        }
-
-        const updated = await db.schedules.where('kind').equals(activeKind).first()
-        setRecord(updated || null)
-        setIsEditing(false)
-        setView(imagePreview ? 'image' : 'text')
-    }
-
-    const handleCancel = () => {
-        if (hasContent) {
-            setTextInput(record?.textContent || '')
-            setImagePreview(record?.imageDataUrl)
-            setIsEditing(false)
-        } else {
-            navigate('/')
-        }
-    }
-
-    const handleRemoveImage = async () => {
-        if (!record?.id) return
-        await db.schedules.update(record.id, { imageDataUrl: undefined })
-        setImagePreview(undefined)
-        const updated = await db.schedules.where('kind').equals(activeKind).first()
-        setRecord(updated || null)
-        if (updated?.textContent) {
-            setView('text')
-        } else {
-            setIsEditing(true)
-        }
-    }
-
-    const handleDeleteText = async () => {
-        if (!record?.id) return
-        await db.schedules.update(record.id, { textContent: undefined })
-        setTextInput('')
-        const updated = await db.schedules.where('kind').equals(activeKind).first()
-        setRecord(updated || null)
-        if (updated?.imageDataUrl) {
-            setView('image')
-        } else {
-            setIsEditing(true)
-        }
-    }
-
-    // ---- Add/Edit form view ----
-    if (isEditing) {
-        return (
-            <div className="min-h-screen bg-bg-primary text-text-primary pb-8">
-                <PageHeader title={meta.title} subtitle={meta.subtitle} />
-
-                <div className="mx-4 mt-5 bg-bg-card border border-border rounded-2xl p-4">
-                    <p className="text-text-primary font-semibold text-sm mb-1">Add {meta.title}</p>
-                    <p className="text-text-secondary text-xs mb-4">You can add it as text or upload an image</p>
-
-                    <p className="text-accent-blue text-xs font-semibold mb-2">1. ADD AS TEXT</p>
-                    <textarea
-                        value={textInput}
-                        onChange={(e) => setTextInput(e.target.value.slice(0, 5000))}
-                        placeholder="Paste or type here..."
-                        rows={6}
-                        className="w-full bg-bg-elevated border border-border rounded-lg px-3 py-2 text-text-primary text-sm outline-none focus:border-accent-blue resize-none"
-                    />
-                    <p className="text-text-muted text-[10px] text-right mb-4">{textInput.length}/5000</p>
-
-                    <div className="text-center text-text-muted text-xs mb-4">OR</div>
-
-                    <p className="text-accent-blue text-xs font-semibold mb-2">2. UPLOAD IMAGE</p>
-                    <label className="block border border-dashed border-border rounded-xl py-6 text-center cursor-pointer mb-4">
-                        {imagePreview ? (
-                            <img src={imagePreview} alt="preview" className="max-h-40 mx-auto rounded-lg object-contain" />
-                        ) : (
-                            <>
-                                <p className="text-accent-blue text-sm">Tap to choose an image</p>
-                                <p className="text-text-muted text-[10px] mt-1">JPG, PNG or WEBP (Max 10MB)</p>
-                            </>
-                        )}
-                        <input type="file" accept="image/*" onChange={handleImageChange} className="hidden" />
-                    </label>
-
-                    <button
-                        onClick={handleSave}
-                        disabled={!textInput.trim() && !imagePreview}
-                        className="w-full bg-gradient-to-r from-blue-600 to-violet-600 text-white font-semibold py-2.5 rounded-lg text-sm mb-2 disabled:opacity-40"
-                    >
-                        Save {meta.title}
-                    </button>
-                    <button onClick={handleCancel} className="w-full text-accent-blue text-sm py-1.5">
-                        Cancel
-                    </button>
-
-                    <p className="text-text-muted text-[10px] text-center mt-3">
-                        🔒 Your {meta.title.toLowerCase()} is stored only on your device.
-                    </p>
+      {courses && courses.length === 0 ? (
+        <EmptyState
+          icon="cap"
+          title="Add a course first"
+          text="Your timetable is built from your courses."
+          action={
+            <button onClick={() => navigate('/')} className="pressable h-11 rounded-2xl bg-accent px-5 text-sm font-bold text-on-accent">
+              Go to Home
+            </button>
+          }
+        />
+      ) : daySlots.length === 0 ? (
+        <EmptyState
+          icon="sun"
+          title={`Nothing on ${WEEKDAYS_LONG[day]}`}
+          text="Add the classes you have on this day — they'll repeat every week."
+        />
+      ) : (
+        <div className="flex flex-col gap-2.5">
+          {daySlots.map((s) => {
+            const c = byCourse.get(s.courseId)!
+            const live = day === todayDay && nowMin >= minutesOf(s.start) && nowMin < minutesOf(s.end)
+            const done = day === todayDay && nowMin >= minutesOf(s.end)
+            return (
+              <button
+                key={s.id}
+                onClick={() => setSheet({ slot: s })}
+                className={`card rise pressable flex items-center gap-3.5 p-3.5 text-left ${done ? 'opacity-55' : ''}`}
+              >
+                <div className="w-14 shrink-0 text-center">
+                  <p className="num text-[15px] font-extrabold leading-tight">{formatTime(s.start).split(' ')[0]}</p>
+                  <p className="text-[11px] font-semibold text-ink-3">{formatTime(s.start).split(' ')[1]}</p>
                 </div>
-            </div>
-        )
-    }
-
-    // ---- View mode ----
-    return (
-        <div className="min-h-screen bg-bg-primary text-text-primary pb-8">
-            <PageHeader title={meta.title} />
-
-            <div className="mx-4 mt-5 bg-bg-card border border-border rounded-2xl p-4">
-                <div className="mb-3">
-                    <p className="text-text-primary font-semibold text-sm">Current {meta.title}</p>
-                    {record?.updatedAt && (
-                        <p className="text-text-muted text-[10px]">
-                            Last updated: {new Date(record.updatedAt).toLocaleString()}
-                        </p>
-                    )}
+                <div className="h-11 w-1 shrink-0 rounded-full" style={{ background: courseColor(c.color, c.id) }} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[15px] font-bold">{c.name}</p>
+                  <p className="truncate text-[12.5px] text-ink-2">
+                    {formatTime(s.start)} – {formatTime(s.end)}
+                    {s.room && ` · ${s.room}`}
+                  </p>
                 </div>
-
-                {record?.imageDataUrl && record?.textContent && (
-                    <div className="flex gap-2 mb-3">
-                        <button
-                            onClick={() => setView('image')}
-                            className={`flex-1 py-1.5 rounded-lg text-xs font-medium ${
-                                view === 'image' ? 'bg-violet-600 text-white' : 'bg-bg-elevated text-text-secondary'
-                            }`}
-                        >
-                            Image
-                        </button>
-                        <button
-                            onClick={() => setView('text')}
-                            className={`flex-1 py-1.5 rounded-lg text-xs font-medium ${
-                                view === 'text' ? 'bg-violet-600 text-white' : 'bg-bg-elevated text-text-secondary'
-                            }`}
-                        >
-                            Text
-                        </button>
-                    </div>
+                {live ? (
+                  <span className="shrink-0 rounded-full bg-accent px-2.5 py-1 text-[11px] font-extrabold text-on-accent">NOW</span>
+                ) : (
+                  <div
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#111214]"
+                    style={{ background: courseColor(c.color, c.id) }}
+                  >
+                    <CourseIcon name={c.name} code={c.code} size={17} />
+                  </div>
                 )}
-
-                {view === 'image' && record?.imageDataUrl && (
-                    <>
-                        <img
-                            src={record.imageDataUrl}
-                            alt={meta.title}
-                            className="w-full max-h-80 object-contain bg-bg-elevated rounded-lg mb-3"
-                        />
-                        <div className="flex gap-4">
-                            <button onClick={() => setIsEditing(true)} className="text-accent-blue text-xs font-medium">
-                                ✏️ Change Image
-                            </button>
-                            <button onClick={handleRemoveImage} className="text-rose-400 text-xs font-medium">
-                                🗑 Remove
-                            </button>
-                        </div>
-                    </>
-                )}
-
-                {view === 'text' && record?.textContent && (
-                    <>
-                        <pre className="text-text-primary text-xs whitespace-pre-wrap font-sans mb-3">
-                            {record.textContent}
-                        </pre>
-                        <div className="flex gap-4">
-                            <button onClick={() => setIsEditing(true)} className="text-accent-blue text-xs font-medium">
-                                ✏️ Edit Text
-                            </button>
-                            <button onClick={handleDeleteText} className="text-rose-400 text-xs font-medium">
-                                🗑 Delete Text
-                            </button>
-                        </div>
-                    </>
-                )}
-            </div>
+              </button>
+            )
+          })}
         </div>
-    )
+      )}
+
+      {courses && courses.length > 0 && (
+        <button
+          onClick={() => setSheet({})}
+          className="pressable mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-3xl border border-dashed border-line text-sm font-semibold text-ink-2"
+        >
+          <Icon name="plus" size={18} />
+          Add class on {WEEKDAYS_LONG[day]}
+        </button>
+      )}
+
+      <SectionTitle>Timetable photo</SectionTitle>
+      <AttachmentCard kind="timetable" title="Timetable photo / text" hint="Keep a photo of the official timetable handy" />
+
+      {sheet && <SlotSheet slot={sheet.slot} defaultDay={day} onClose={() => setSheet(null)} />}
+    </>
+  )
+}
+
+function ExamsView({ now }: { now: Date }) {
+  const today = toISODate(now)
+  const exams = useLiveQuery(() => db.exams.orderBy('date').toArray(), [])
+  const courses = useLiveQuery(() => db.courses.toArray(), [])
+  const [sheet, setSheet] = useState<{ exam?: Exam } | null>(null)
+  const [showPast, setShowPast] = useState(false)
+
+  const byCourse = useMemo(() => new Map((courses ?? []).map((c) => [c.id!, c])), [courses])
+  const upcoming = (exams ?? []).filter((e) => e.date >= today).sort(sortExam)
+  const past = (exams ?? []).filter((e) => e.date < today).sort((a, b) => sortExam(b, a))
+
+  return (
+    <>
+      <SectionTitle action={upcoming.length > 0 && <span className="text-[13px] font-medium text-ink-3">{upcoming.length} upcoming</span>}>
+        Upcoming
+      </SectionTitle>
+      {exams && upcoming.length === 0 ? (
+        <EmptyState icon="target" title="No upcoming exams" text="Add mid-sems, quizzes or practicals to get a countdown on Home." />
+      ) : (
+        <div className="flex flex-col gap-2.5">
+          {upcoming.map((e, i) => (
+            <ExamCard key={e.id} exam={e} first={i === 0} days={daysBetween(today, e.date)} color={e.courseId ? courseColor(byCourse.get(e.courseId)?.color, e.courseId) : undefined} onClick={() => setSheet({ exam: e })} />
+          ))}
+        </div>
+      )}
+
+      <button
+        onClick={() => setSheet({})}
+        className="pressable mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-3xl border border-dashed border-line text-sm font-semibold text-ink-2"
+      >
+        <Icon name="plus" size={18} />
+        Add exam
+      </button>
+
+      {past.length > 0 && (
+        <>
+          <button onClick={() => setShowPast((s) => !s)} className="mt-6 flex w-full items-center justify-between px-1 py-2">
+            <span className="text-[15px] font-bold text-ink-2">Past exams · {past.length}</span>
+            <Icon name="chevron-down" size={18} className={`text-ink-3 transition-transform ${showPast ? 'rotate-180' : ''}`} />
+          </button>
+          {showPast && (
+            <div className="flex flex-col gap-2">
+              {past.map((e) => (
+                <ExamCard key={e.id} exam={e} past days={daysBetween(today, e.date)} onClick={() => setSheet({ exam: e })} />
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      <SectionTitle>Date sheet</SectionTitle>
+      <AttachmentCard kind="examSchedule" title="Exam schedule photo / text" hint="Keep the official date sheet handy" />
+
+      {sheet && <ExamSheet exam={sheet.exam} onClose={() => setSheet(null)} />}
+    </>
+  )
+}
+
+function sortExam(a: Exam, b: Exam) {
+  if (a.date !== b.date) return a.date < b.date ? -1 : 1
+  return (a.time ?? '99:99') < (b.time ?? '99:99') ? -1 : 1
+}
+
+function ExamCard({
+  exam,
+  days,
+  first,
+  past,
+  color,
+  onClick,
+}: {
+  exam: Exam
+  days: number
+  first?: boolean
+  past?: boolean
+  color?: string
+  onClick: () => void
+}) {
+  const urgent = !past && days <= 3
+  return (
+    <button
+      onClick={onClick}
+      className={`rise pressable flex w-full items-center gap-4 rounded-3xl p-4 text-left ${
+        first ? 'hero-gradient' : 'card'
+      } ${past ? 'opacity-60' : ''}`}
+    >
+      <div
+        className={`flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-2xl ${
+          first ? 'bg-black/10' : urgent ? 'bg-st-absent/12 text-st-absent' : 'bg-surface-2'
+        }`}
+      >
+        {past ? (
+          <Icon name="check" size={22} />
+        ) : (
+          <>
+            <span className="num text-[24px] font-extrabold leading-none">{days}</span>
+            <span className="mt-0.5 text-[10px] font-bold uppercase">{days === 0 ? 'today' : days === 1 ? 'day' : 'days'}</span>
+          </>
+        )}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          {color && !first && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />}
+          <p className="truncate text-[15px] font-bold">{exam.title}</p>
+        </div>
+        <p className={`mt-0.5 truncate text-[12.5px] ${first ? 'opacity-70' : 'text-ink-2'}`}>
+          {formatDate(exam.date, { weekday: 'short', day: 'numeric', month: 'short' })}
+          {exam.time && ` · ${formatTime(exam.time)}`}
+        </p>
+        {(exam.room || exam.note) && (
+          <p className={`mt-0.5 truncate text-[12px] ${first ? 'opacity-60' : 'text-ink-3'}`}>
+            {exam.room}
+            {exam.room && exam.note && ' · '}
+            {exam.note}
+          </p>
+        )}
+      </div>
+    </button>
+  )
 }
 
 export default Schedule
