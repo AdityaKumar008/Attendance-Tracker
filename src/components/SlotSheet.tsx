@@ -3,9 +3,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import type { ClassSlot } from '../types/attendance'
 import { WEEK_ORDER, WEEKDAYS_SHORT, minutesOf } from '../utils/date'
-import { courseColor } from '../utils/status'
 import { useToast } from '../context/toast'
 import Sheet from './Sheet'
+import CourseSelect from './CourseSelect'
 import ConfirmDialog from './ConfirmDialog'
 import Icon from './Icon'
 import { Field, GhostButton, PrimaryButton } from './ui'
@@ -66,7 +66,6 @@ function SlotSheet({ slot, defaultDay, defaultCourseId, onClose }: SlotSheetProp
     <>
       <Sheet
         title={editing ? 'Edit class' : 'Add to timetable'}
-        subtitle={editing ? undefined : 'Pick one or more days – it repeats every week.'}
         onClose={onClose}
         footer={
           <div className="flex gap-2">
@@ -82,28 +81,19 @@ function SlotSheet({ slot, defaultDay, defaultCourseId, onClose }: SlotSheetProp
           </div>
         }
       >
-        <p className="mb-2 px-1 text-[13px] font-semibold text-ink-2">Course</p>
         {courses && courses.length === 0 ? (
           <p className="mb-5 rounded-2xl bg-surface-2 p-4 text-sm text-ink-2">Add a course first, then build your timetable.</p>
         ) : (
-          <div className="no-scrollbar -mx-5 mb-5 flex gap-2 overflow-x-auto px-5 pb-1">
-            {courses?.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => setCourseId(c.id)}
-                className={`pressable flex h-11 shrink-0 items-center gap-2 rounded-2xl border pr-3.5 pl-1.5 text-[13px] font-semibold ${
-                  courseId === c.id ? 'border-transparent bg-ink text-bg' : 'border-line bg-surface-2'
-                }`}
-              >
-                <span className="h-8 w-8 rounded-xl" style={{ background: courseColor(c.color, c.id) }} />
-                <span className="max-w-[10rem] truncate">{c.name}</span>
-              </button>
-            ))}
-          </div>
+          <Field label="Course" htmlFor="slot-course">
+            <CourseSelect id="slot-course" courses={courses ?? []} value={courseId} onChange={setCourseId} />
+          </Field>
         )}
 
-        <p className="mb-2 px-1 text-[13px] font-semibold text-ink-2">{editing ? 'Day' : 'Days'}</p>
-        <div className="mb-5 grid grid-cols-7 gap-1.5">
+        <p className="mb-2 flex justify-between px-1 text-[13px] font-semibold text-ink-2">
+          {editing ? 'Day' : 'Days'}
+          {!editing && <span className="text-[11px] font-medium text-ink-3">Repeats every week</span>}
+        </p>
+        <div className="mb-4 grid grid-cols-7 gap-1">
           {WEEK_ORDER.map((d) => (
             <button
               key={d}

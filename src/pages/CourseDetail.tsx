@@ -21,7 +21,7 @@ import CourseFormSheet from '../components/CourseFormSheet'
 import SlotSheet from '../components/SlotSheet'
 import ConfirmDialog from '../components/ConfirmDialog'
 import Sheet from '../components/Sheet'
-import { Chip, EmptyState, IconButton, PrimaryButton, Segmented, SectionTitle, Stepper } from '../components/ui'
+import { EmptyState, IconButton, PrimaryButton, Segmented, SectionTitle, Stepper } from '../components/ui'
 import { toISODate } from '../utils/date'
 
 function CourseDetail() {
@@ -48,6 +48,7 @@ function CourseDetail() {
   const [menu, setMenu] = useState(false)
   const [editCourse, setEditCourse] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [confirmClear, setConfirmClear] = useState(false)
   const [slotSheet, setSlotSheet] = useState<{ slot?: ClassSlot } | null>(null)
   const [attendNext, setAttendNext] = useState(0)
   const [missNext, setMissNext] = useState(0)
@@ -187,16 +188,11 @@ function CourseDetail() {
               tone={standing.text}
             />
           </div>
-          <div className="no-scrollbar -mx-5 mt-3 flex gap-1.5 overflow-x-auto px-5">
+          <div className="mt-2 grid grid-cols-3 gap-2">
             {STATUSES.map((s) => (
-              <span
-                key={s}
-                className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11.5px] font-semibold ${STATUS_META[s].soft} ${STATUS_META[s].text}`}
-              >
-                {STATUS_META[s].label}
-                <span className="num font-extrabold">{counts[s]}</span>
-              </span>
+              <CountTile key={s} label={STATUS_META[s].label} value={counts[s]} color={STATUS_META[s].color} />
             ))}
+            <CountTile label="All entries" value={records.length} />
           </div>
         </section>
 
@@ -249,7 +245,7 @@ function CourseDetail() {
           )}
           <PrimaryButton onClick={save} disabled={!status} className="mt-4">
             <Icon name="check" size={18} />
-            {status ? `Save ${STATUS_META[status].label} · ${relativeDayLabel(date)}` : 'Choose a status'}
+            {status ? `Save as ${STATUS_META[status].label}` : 'Choose a status'}
           </PrimaryButton>
         </section>
 
@@ -318,16 +314,17 @@ function CourseDetail() {
           Weekly classes
         </SectionTitle>
         {weeklySlots.length ? (
-          <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
+          <div className="grid grid-cols-2 gap-2">
             {weeklySlots.map((s) => (
               <button
                 key={s.id}
                 onClick={() => setSlotSheet({ slot: s })}
-                className="card pressable shrink-0 px-4 py-3 text-left"
+                className="card pressable min-w-0 px-3.5 py-3 text-left"
               >
-                <p className="text-[12px] font-bold uppercase text-ink-3">{WEEKDAYS_SHORT[s.day]}</p>
-                <p className="num text-[14px] font-bold">{formatTime(s.start)}</p>
-                {s.room && <p className="text-[11.5px] text-ink-3">{s.room}</p>}
+                <p className="text-[12px] font-bold text-ink-3 uppercase">{WEEKDAYS_SHORT[s.day]}</p>
+                <p className="num text-[15px] leading-tight font-bold">{formatTime(s.start)}</p>
+                <p className="num text-[12px] text-ink-2">to {formatTime(s.end)}</p>
+                {s.room && <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug break-words text-ink-3">{s.room}</p>}
               </button>
             ))}
           </div>
@@ -352,14 +349,24 @@ function CourseDetail() {
 
         {historyView === 'list' ? (
           <>
-            <div className="no-scrollbar -mx-5 mb-3 flex gap-2 overflow-x-auto px-5">
-              {(['All', ...STATUSES] as const).map((opt) => (
-                <Chip key={opt} active={filter === opt} onClick={() => setFilter(opt)}>
-                  {opt !== 'All' && <span className="h-2 w-2 rounded-full" style={{ background: STATUS_META[opt].color }} />}
-                  {opt === 'All' ? 'All' : STATUS_META[opt].label}
-                  <span className="opacity-60">{opt === 'All' ? records.length : counts[opt]}</span>
-                </Chip>
-              ))}
+            <div className="mb-3 grid grid-cols-3 gap-1.5" role="group" aria-label="Filter entries">
+              {(['All', ...STATUSES] as const).map((opt) => {
+                const active = filter === opt
+                return (
+                  <button
+                    key={opt}
+                    onClick={() => setFilter(opt)}
+                    aria-pressed={active}
+                    className={`pressable flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-xl border px-2 py-1.5 text-[12.5px] font-semibold ${
+                      active ? 'border-transparent bg-ink text-bg' : 'border-line bg-surface text-ink-2'
+                    }`}
+                  >
+                    {opt !== 'All' && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: STATUS_META[opt].color }} />}
+                    <span className="min-w-0 leading-tight break-words">{opt === 'All' ? 'All' : STATUS_META[opt].label}</span>
+                    <span className="num shrink-0 opacity-60">{opt === 'All' ? records.length : counts[opt]}</span>
+                  </button>
+                )
+              })}
             </div>
             {records.length === 0 ? (
               <EmptyState icon="calendar" title="No entries yet" text="Classes you mark will appear here." />
@@ -407,8 +414,18 @@ function CourseDetail() {
       </main>
 
       {menu && (
-        <Sheet title={course.name} subtitle={course.code} onClose={() => setMenu(false)}>
+        <Sheet title="Course options" subtitle={[course.name, course.code].filter(Boolean).join(' · ')} onClose={() => setMenu(false)}>
           <div className="flex flex-col gap-2 pb-2">
+            <MenuItem
+              icon="check"
+              label="Mark attendance"
+              hint="Jump to the marking panel"
+              onClick={() => {
+                setMenu(false)
+                setDate(today)
+                window.setTimeout(() => markRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250)
+              }}
+            />
             <MenuItem
               icon="edit"
               label="Edit course"
@@ -428,9 +445,18 @@ function CourseDetail() {
               }}
             />
             <MenuItem
+              icon="refresh"
+              label="Clear all entries"
+              hint="Start fresh, keep the course"
+              onClick={() => {
+                setMenu(false)
+                setConfirmClear(true)
+              }}
+            />
+            <MenuItem
               icon="trash"
               label="Delete course"
-              hint="Removes all its attendance"
+              hint="Removes the course and its attendance"
               danger
               onClick={() => {
                 setMenu(false)
@@ -443,6 +469,25 @@ function CourseDetail() {
       {editCourse && <CourseFormSheet course={course} onClose={() => setEditCourse(false)} />}
       {slotSheet && <SlotSheet slot={slotSheet.slot} defaultCourseId={id} onClose={() => setSlotSheet(null)} />}
       {editRecord && <RecordSheet record={editRecord} onClose={() => setEditRecord(null)} />}
+      {confirmClear && (
+        <ConfirmDialog
+          title="Clear all entries?"
+          message={`Removes all ${records.length} attendance ${records.length === 1 ? 'entry' : 'entries'} for ${course.name}. The course, its target and timetable stay.`}
+          confirmLabel="Clear"
+          onConfirm={async () => {
+            setConfirmClear(false)
+            const copies = records.map((r) => ({ ...r }))
+            await db.attendanceRecords.where('courseId').equals(id).delete()
+            toast({
+              message: `Cleared ${copies.length} ${copies.length === 1 ? 'entry' : 'entries'}`,
+              actionLabel: 'Undo',
+              duration: 6000,
+              onAction: () => db.attendanceRecords.bulkAdd(copies),
+            })
+          }}
+          onCancel={() => setConfirmClear(false)}
+        />
+      )}
       {confirmDelete && (
         <ConfirmDialog
           title={`Delete ${course.name}?`}
@@ -464,12 +509,24 @@ function CourseDetail() {
 
 function Tile({ label, value, sub, tone = '' }: { label: string; value: number; sub?: string; tone?: string }) {
   return (
-    <div className="rounded-2xl bg-surface-2 px-3 py-3">
+    <div className="min-w-0 rounded-2xl bg-surface-2 px-2.5 py-3">
       <p className={`num text-[22px] font-extrabold leading-none ${tone}`}>
         {value}
         {sub && <span className="text-[13px] font-semibold text-ink-3">{sub}</span>}
       </p>
-      <p className="mt-1.5 text-[11.5px] font-semibold text-ink-3">{label}</p>
+      <p className="mt-1.5 text-[11px] leading-tight font-semibold break-words text-ink-3">{label}</p>
+    </div>
+  )
+}
+
+function CountTile({ label, value, color }: { label: string; value: number; color?: string }) {
+  return (
+    <div className="min-w-0 rounded-xl border border-line px-2 py-2">
+      <p className="flex items-start gap-1.5 text-[11.5px] leading-tight font-semibold text-ink-3">
+        {color && <span className="mt-[3px] h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />}
+        <span className="min-w-0 break-words">{label}</span>
+      </p>
+      <p className="num mt-0.5 text-[17px] font-extrabold leading-tight">{value}</p>
     </div>
   )
 }
@@ -477,7 +534,7 @@ function Tile({ label, value, sub, tone = '' }: { label: string; value: number; 
 function RecordRow({ record, onClick, compact }: { record: AttendanceRecord; onClick: () => void; compact?: boolean }) {
   const meta = STATUS_META[record.status]
   return (
-    <button onClick={onClick} className={`flex w-full items-center gap-3 text-left active:bg-surface-2 ${compact ? 'py-2.5' : 'px-4 py-3'}`}>
+    <button onClick={onClick} className={`flex w-full items-center gap-3 text-left active:bg-surface-2 ${compact ? 'py-2.5' : 'px-3.5 py-3'}`}>
       {!compact && (
         <div className="flex w-10 shrink-0 flex-col items-center rounded-xl bg-surface-2 py-1.5">
           <span className="num text-[16px] font-extrabold leading-none">{Number(record.date.slice(8))}</span>
@@ -485,36 +542,41 @@ function RecordRow({ record, onClick, compact }: { record: AttendanceRecord; onC
         </div>
       )}
       <div className="min-w-0 flex-1">
-        <p className="text-[14px] font-semibold">
-          {compact ? STATUS_META[record.status].hint : (['Today', 'Yesterday'].includes(relativeDayLabel(record.date)) ? relativeDayLabel(record.date) : formatDate(record.date, { weekday: 'long' }))}
+        <p className="truncate text-[14px] font-semibold">
+          {compact
+            ? STATUS_META[record.status].hint
+            : ['Today', 'Yesterday'].includes(relativeDayLabel(record.date))
+              ? relativeDayLabel(record.date)
+              : formatDate(record.date, { weekday: 'long' })}
         </p>
         {(record.note || record.proxyBy) && (
-          <p className="truncate text-[12.5px] text-ink-2">
+          <p className="line-clamp-2 text-[12.5px] leading-snug break-words text-ink-2">
             {record.proxyBy && `by ${record.proxyBy}`}
             {record.proxyBy && record.note && ' · '}
             {record.note}
           </p>
         )}
       </div>
-      <span className={`inline-flex h-7 shrink-0 items-center rounded-full border px-2.5 text-[11.5px] font-bold ${meta.soft} ${meta.text}`}>
+      <span
+        className={`inline-flex min-h-7 shrink-0 items-center rounded-full border px-2.5 py-0.5 text-[11.5px] font-bold whitespace-nowrap ${meta.soft} ${meta.text}`}
+      >
         {meta.label}
       </span>
-      <Icon name="chevron-right" size={16} className="shrink-0 text-ink-3" />
     </button>
   )
 }
 
 function MenuItem({ icon, label, hint, onClick, danger }: { icon: string; label: string; hint: string; onClick: () => void; danger?: boolean }) {
   return (
-    <button onClick={onClick} className="pressable flex items-center gap-3.5 rounded-2xl bg-surface-2 p-3.5 text-left">
+    <button onClick={onClick} className="pressable flex w-full items-center gap-3.5 rounded-2xl bg-surface-2 p-3 text-left">
       <span
-        className={`flex h-10 w-10 items-center justify-center rounded-xl ${danger ? 'bg-st-absent/12 text-st-absent' : 'bg-surface text-ink'}`}
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${danger ? 'bg-st-absent/12 text-st-absent' : 'bg-surface text-ink'}`}
       >
         <Icon name={icon} size={19} />
       </span>
       <span className="min-w-0 flex-1">
         <span className={`block text-[14.5px] font-bold ${danger ? 'text-st-absent' : ''}`}>{label}</span>
-        <span className="block text-[12.5px] text-ink-3">{hint}</span>
+        <span className="block text-[12.5px] leading-snug text-ink-3">{hint}</span>
       </span>
     </button>
   )

@@ -3,13 +3,13 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import type { Exam } from '../types/attendance'
 import { todayISO } from '../utils/date'
-import { courseColor } from '../utils/status'
 import Sheet from './Sheet'
+import CourseSelect from './CourseSelect'
 import ConfirmDialog from './ConfirmDialog'
 import Icon from './Icon'
 import { Field, GhostButton, PrimaryButton } from './ui'
 
-const EXAM_TYPES = ['Mid-sem', 'End-sem', 'Quiz', 'Practical', 'Viva', 'Assignment']
+const EXAM_TYPES = ['Mid-sem', 'End-sem', 'Quiz', 'Practical']
 
 interface ExamSheetProps {
   exam?: Exam
@@ -26,6 +26,7 @@ function ExamSheet({ exam, onClose }: ExamSheetProps) {
   const [room, setRoom] = useState(exam?.room ?? '')
   const [note, setNote] = useState(exam?.note ?? '')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(!!(exam?.room || exam?.note))
 
   const course = courses?.find((c) => c.id === courseId)
   const finalTitle = title.trim() || course?.name || ''
@@ -50,7 +51,6 @@ function ExamSheet({ exam, onClose }: ExamSheetProps) {
     <>
       <Sheet
         title={editing ? 'Edit exam' : 'Add exam'}
-        subtitle="Shows up on Home with a countdown."
         onClose={onClose}
         footer={
           <div className="flex gap-2">
@@ -66,29 +66,9 @@ function ExamSheet({ exam, onClose }: ExamSheetProps) {
           </div>
         }
       >
-        <p className="mb-2 px-1 text-[13px] font-semibold text-ink-2">Course</p>
-        <div className="no-scrollbar -mx-5 mb-5 flex gap-2 overflow-x-auto px-5 pb-1">
-          <button
-            onClick={() => setCourseId(undefined)}
-            className={`pressable flex h-11 shrink-0 items-center rounded-2xl border px-3.5 text-[13px] font-semibold ${
-              courseId === undefined ? 'border-transparent bg-ink text-bg' : 'border-line bg-surface-2'
-            }`}
-          >
-            Other
-          </button>
-          {courses?.map((c) => (
-            <button
-              key={c.id}
-              onClick={() => setCourseId(c.id)}
-              className={`pressable flex h-11 shrink-0 items-center gap-2 rounded-2xl border pr-3.5 pl-1.5 text-[13px] font-semibold ${
-                courseId === c.id ? 'border-transparent bg-ink text-bg' : 'border-line bg-surface-2'
-              }`}
-            >
-              <span className="h-8 w-8 rounded-xl" style={{ background: courseColor(c.color, c.id) }} />
-              <span className="max-w-[10rem] truncate">{c.name}</span>
-            </button>
-          ))}
-        </div>
+        <Field label="Course" htmlFor="exam-course">
+          <CourseSelect id="exam-course" courses={courses ?? []} value={courseId} onChange={setCourseId} noneLabel="Other / general" />
+        </Field>
 
         <Field label="Title" htmlFor="exam-title" hint={course ? 'Leave empty to use the course name' : undefined}>
           <input
@@ -99,12 +79,12 @@ function ExamSheet({ exam, onClose }: ExamSheetProps) {
             className="field"
             autoComplete="off"
           />
-          <div className="no-scrollbar mt-2 flex gap-1.5 overflow-x-auto">
+          <div className="mt-2 grid grid-cols-4 gap-1.5">
             {EXAM_TYPES.map((t) => (
               <button
                 key={t}
                 onClick={() => setTitle(course ? `${course.name} – ${t}` : t)}
-                className="pressable h-8 shrink-0 rounded-full bg-surface-2 px-3 text-[12px] font-semibold text-ink-2"
+                className="pressable min-h-8 min-w-0 truncate rounded-full bg-surface-2 px-2 text-[12px] font-semibold text-ink-2"
               >
                 {t}
               </button>
@@ -121,6 +101,12 @@ function ExamSheet({ exam, onClose }: ExamSheetProps) {
           </Field>
         </div>
 
+        {!moreOpen ? (
+          <button onClick={() => setMoreOpen(true)} className="flex items-center gap-1.5 px-1 text-[13px] font-semibold text-ink-2">
+            <Icon name="plus" size={15} /> Add venue & syllabus
+          </button>
+        ) : (
+          <>
         <Field label="Venue" hint="Optional" htmlFor="exam-room">
           <input
             id="exam-room"
@@ -138,10 +124,12 @@ function ExamSheet({ exam, onClose }: ExamSheetProps) {
             value={note}
             onChange={(e) => setNote(e.target.value.slice(0, 300))}
             placeholder="Units 1–3, bring calculator…"
-            rows={3}
+            rows={2}
             className="field resize-none"
           />
         </Field>
+          </>
+        )}
       </Sheet>
 
       {confirmDelete && (

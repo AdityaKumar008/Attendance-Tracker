@@ -1,5 +1,5 @@
 import type { CourseWithStats } from '../hooks/useCourses'
-import { shortStanding } from '../utils/attendanceCalc'
+import { DEFAULT_TARGET, shortStanding } from '../utils/attendanceCalc'
 import { STANDING_META, STATUS_META, courseColor } from '../utils/status'
 import CourseIcon from '../utils/courseIcon'
 import type { AttendanceStatus } from '../types/attendance'
@@ -35,17 +35,29 @@ function CourseCard({ course, onOpen, onQuickMark }: CourseCardProps) {
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-[15px] font-bold leading-snug break-words">{course.name}</p>
-          <p className="mt-0.5 truncate text-[12.5px] text-ink-2">
+          <p className="mt-0.5 text-[12.5px] leading-snug break-words text-ink-2">
             {course.code ? `${course.code} · ` : ''}
-            {stats.totalClasses} {stats.totalClasses === 1 ? 'class' : 'classes'}
-            {stats.noClass > 0 && ` · ${stats.noClass} cancelled`}
+            {stats.attended}/{stats.totalClasses} {stats.totalClasses === 1 ? 'class' : 'classes'}
+            {stats.target !== DEFAULT_TARGET && ` · target ${stats.target}%`}
           </p>
         </div>
-        <div className="text-right">
+        <div className="flex shrink-0 flex-col items-end">
           <p className={`num text-[22px] font-extrabold leading-none ${stats.standing === 'empty' ? 'text-ink-3' : ''}`}>
             {stats.totalClasses === 0 ? '—' : `${stats.attendancePercent}%`}
           </p>
-          <p className="mt-1 text-[11px] font-medium text-ink-3">target {stats.target}%</p>
+          {course.todayRecords.length > 0 && (
+            <div className="mt-1.5 flex items-center gap-1" aria-label="Marked today">
+              <span className="text-[10.5px] font-semibold text-ink-3">Today</span>
+              {course.todayRecords.slice(0, 3).map((r) => (
+                <span
+                  key={r.id}
+                  className={`flex h-5 min-w-5 items-center justify-center rounded-md px-1 text-[10px] font-bold ${STATUS_META[r.status].soft} ${STATUS_META[r.status].text}`}
+                >
+                  {STATUS_META[r.status].letter}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -59,26 +71,14 @@ function CourseCard({ course, onOpen, onQuickMark }: CourseCardProps) {
       </div>
 
       <div className="mt-3.5 flex items-center gap-2">
-        <span className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-bold ${standing.soft} ${standing.text}`}>
-          <span className="h-1.5 w-1.5 rounded-full" style={{ background: standing.color }} />
-          {shortStanding(stats)}
+        <span
+          className={`inline-flex min-h-8 min-w-0 items-center gap-1.5 rounded-full border px-3 py-1 text-[12.5px] font-bold ${standing.soft} ${standing.text}`}
+        >
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: standing.color }} />
+          <span className="truncate">{shortStanding(stats)}</span>
         </span>
 
-        {course.todayRecords.length > 0 && (
-          <span className="flex items-center gap-1 text-[11.5px] font-medium text-ink-3">
-            Today
-            {course.todayRecords.slice(0, 3).map((r) => (
-              <span
-                key={r.id}
-                className={`flex h-5 min-w-5 items-center justify-center rounded-md px-1 text-[10px] font-bold ${STATUS_META[r.status].soft} ${STATUS_META[r.status].text}`}
-              >
-                {STATUS_META[r.status].letter}
-              </span>
-            ))}
-          </span>
-        )}
-
-        <div className="ml-auto flex gap-1.5">
+        <div className="ml-auto flex shrink-0 gap-1.5">
           <button
             onClick={(e) => {
               e.stopPropagation()

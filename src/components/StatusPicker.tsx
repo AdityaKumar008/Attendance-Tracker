@@ -28,16 +28,16 @@ function StatusPicker({ value, onChange }: StatusPickerProps) {
             type="button"
             onClick={() => onChange(s)}
             aria-pressed={selected}
-            className={`pressable flex items-center gap-2.5 rounded-2xl border p-3 text-left transition-colors ${
+            className={`pressable flex min-w-0 items-center gap-2 rounded-2xl border p-2.5 text-left transition-colors ${
               i < 2 ? 'min-h-[60px]' : 'min-h-[54px]'
             } ${i === 4 ? 'col-span-2' : ''} ${selected ? `${meta.soft} border-current ${meta.text}` : 'border-line bg-surface-2'}`}
           >
             <span
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
                 selected ? `${meta.fill} text-white` : `${meta.soft} ${meta.text}`
               }`}
             >
-              <Icon name={ICONS[s]} size={17} strokeWidth={2.5} />
+              <Icon name={ICONS[s]} size={16} strokeWidth={2.5} />
             </span>
             <span className="min-w-0">
               <span className={`block text-sm font-bold ${selected ? meta.text : 'text-ink'}`}>{meta.label}</span>

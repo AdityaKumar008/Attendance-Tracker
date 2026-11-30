@@ -160,6 +160,7 @@
 
 @utility field {
   width: 100%;
+  min-width: 0;
   background: var(--c-surface-2);
   border: 1px solid var(--c-line);
   border-radius: 14px;
@@ -173,6 +174,13 @@
   &:focus {
     border-color: var(--c-accent-text);
   }
+}
+
+/* textarea that grows with its text (single-line look until it needs more) */
+@utility auto-grow {
+  field-sizing: content;
+  min-height: 50px;
+  max-height: 7.5rem;
 }
 
 @utility hero-gradient {

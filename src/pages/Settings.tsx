@@ -297,13 +297,13 @@ function RowIcon({ icon }: { icon: string }) {
 
 function Row({ icon, title, text, children }: { icon: string; title: string; text: string; children: ReactNode }) {
   return (
-    <div className="flex items-center gap-3.5 p-4">
+    <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 p-4">
       <RowIcon icon={icon} />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-[8.5rem] flex-1">
         <p className="text-[14.5px] font-semibold">{title}</p>
         <p className="text-[12.5px] text-ink-3">{text}</p>
       </div>
-      {children}
+      <div className="ml-auto">{children}</div>
     </div>
   )
 }

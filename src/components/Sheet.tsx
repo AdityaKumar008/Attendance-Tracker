@@ -43,7 +43,7 @@ function Sheet({ title, subtitle, onClose, children, footer, tall }: SheetProps)
       <button aria-label="Close" className="overlay-in absolute inset-0 cursor-default bg-black/55 backdrop-blur-[2px]" onClick={onClose} />
       <div
         className={`sheet-in relative mx-auto flex w-full max-w-lg flex-col rounded-t-[28px] border-t border-line bg-surface ${
-          tall ? 'h-[92dvh]' : 'max-h-[90dvh]'
+          tall ? 'h-[92dvh]' : 'max-h-[92dvh]'
         }`}
         style={{
           transform: dragY ? `translateY(${dragY}px)` : undefined,
@@ -55,8 +55,8 @@ function Sheet({ title, subtitle, onClose, children, footer, tall }: SheetProps)
           {(title || subtitle) && (
             <div className="flex items-start gap-3 pb-3">
               <div className="min-w-0 flex-1">
-                {title && <h2 className="text-lg font-bold leading-tight">{title}</h2>}
-                {subtitle && <p className="mt-0.5 text-[13px] text-ink-2">{subtitle}</p>}
+                {title && <h2 className="text-lg leading-tight font-bold break-words">{title}</h2>}
+                {subtitle && <p className="mt-0.5 line-clamp-2 text-[13px] break-words text-ink-2">{subtitle}</p>}
               </div>
               <button
                 onClick={onClose}
@@ -68,7 +68,17 @@ function Sheet({ title, subtitle, onClose, children, footer, tall }: SheetProps)
             </div>
           )}
         </div>
-        <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1 pb-6">{children}</div>
+        <div
+          className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1 pb-6"
+          onFocus={(e) => {
+            const el = e.target as HTMLElement
+            if (!el.matches('input, textarea, select')) return
+            // wait for the keyboard to finish resizing the screen
+            window.setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 320)
+          }}
+        >
+          {children}
+        </div>
         {footer && <div className="shrink-0 border-t border-line px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+14px)]">{footer}</div>}
         {!footer && <div className="pb-safe shrink-0" />}
       </div>

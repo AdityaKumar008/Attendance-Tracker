@@ -28,8 +28,8 @@ function ConfirmDialog({ title, message, confirmLabel = 'Delete', tone = 'danger
         >
           <Icon name={tone === 'danger' ? 'trash' : 'info'} size={22} />
         </div>
-        <h3 className="text-lg font-bold">{title}</h3>
-        <div className="mt-1.5 text-sm leading-relaxed text-ink-2">{message}</div>
+        <h3 className="text-lg leading-snug font-bold break-words">{title}</h3>
+        <div className="mt-1.5 text-sm leading-relaxed break-words text-ink-2">{message}</div>
         <div className="mt-6 flex gap-3">
           <button onClick={onCancel} className="pressable h-12 flex-1 rounded-2xl bg-surface-2 text-sm font-semibold">
             Cancel

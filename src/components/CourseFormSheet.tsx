@@ -82,23 +82,31 @@ function CourseFormSheet({ course, onClose, onSaved }: CourseFormSheetProps) {
           handleSave()
         }}
       >
-        <Field label="Course name" hint={`${name.length}/50`} htmlFor="course-name">
+        <Field label="Course name" hint={`${name.length}/80`} htmlFor="course-name">
           <div className="flex gap-2.5">
             <div
-              className="flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-2xl text-[#111214] transition-colors"
+              className="flex h-[50px] w-[50px] shrink-0 items-center justify-center self-start rounded-2xl text-[#111214] transition-colors"
               style={{ background: COURSE_COLORS[effectiveColor] }}
             >
               <CourseIcon name={name || 'course'} code={code} />
             </div>
-            <input
+            <textarea
               id="course-name"
+              rows={1}
               value={name}
               onChange={(e) => {
-                setName(e.target.value.slice(0, 50))
+                // names are single-line: drop any pasted line breaks
+                setName(e.target.value.replace(/\s*\n\s*/g, ' ').slice(0, 80))
                 setError('')
               }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  handleSave()
+                }
+              }}
               placeholder="e.g. Operating Systems"
-              className="field"
+              className="field auto-grow resize-none leading-snug"
               enterKeyHint="done"
               autoComplete="off"
             />

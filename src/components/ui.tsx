@@ -17,7 +17,7 @@ export function IconButton({
   className?: string
 }) {
   return (
-    <button
+    <button type="button"
       onClick={onClick}
       aria-label={label}
       title={label}
@@ -53,7 +53,7 @@ export function Segmented<T extends string>({
   return (
     <div className={`flex rounded-2xl border border-line bg-surface p-1 ${className}`} role="tablist">
       {options.map((o) => (
-        <button
+        <button type="button"
           key={o.value}
           role="tab"
           aria-selected={value === o.value}
@@ -85,24 +85,24 @@ export function Stepper({
   suffix?: string
 }) {
   return (
-    <div className="flex items-center gap-1 rounded-2xl border border-line bg-surface-2 p-1">
-      <button
+    <div className="flex shrink-0 items-center gap-0.5 rounded-2xl border border-line bg-surface-2 p-1">
+      <button type="button"
         onClick={() => onChange(Math.max(min, value - step))}
         disabled={value <= min}
         aria-label="Decrease"
-        className="pressable flex h-10 w-10 items-center justify-center rounded-xl bg-surface text-ink disabled:opacity-35"
+        className="pressable flex h-9 w-9 items-center justify-center rounded-xl bg-surface text-ink disabled:opacity-35"
       >
         <Icon name="minus" size={18} />
       </button>
-      <span className="num min-w-[3.25rem] text-center text-lg font-bold">
+      <span className="num min-w-[3rem] text-center text-base font-bold">
         {value}
         {suffix}
       </span>
-      <button
+      <button type="button"
         onClick={() => onChange(Math.min(max, value + step))}
         disabled={value >= max}
         aria-label="Increase"
-        className="pressable flex h-10 w-10 items-center justify-center rounded-xl bg-surface text-ink disabled:opacity-35"
+        className="pressable flex h-9 w-9 items-center justify-center rounded-xl bg-surface text-ink disabled:opacity-35"
       >
         <Icon name="plus" size={18} />
       </button>
@@ -170,7 +170,7 @@ export function GhostButton({
   danger?: boolean
 }) {
   return (
-    <button
+    <button type="button"
       onClick={onClick}
       className={`pressable flex h-12 items-center justify-center gap-2 rounded-2xl border border-line bg-surface-2 px-4 text-sm font-semibold ${
         danger ? 'text-st-absent' : 'text-ink'
@@ -193,7 +193,7 @@ export function Field({
   children: ReactNode
 }) {
   return (
-    <div className="mb-4">
+    <div className="mb-4 min-w-0">
       <div className="mb-1.5 flex items-baseline justify-between gap-2 px-1">
         <label htmlFor={htmlFor} className="text-[13px] font-semibold text-ink-2">
           {label}
@@ -217,7 +217,7 @@ export function Chip({
   className?: string
 }) {
   return (
-    <button
+    <button type="button"
       onClick={onClick}
       className={`pressable flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[13px] font-semibold ${
         active ? 'border-transparent bg-ink text-bg' : 'border-line bg-surface text-ink-2'
